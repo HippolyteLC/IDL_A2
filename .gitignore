@@ -1,3 +1,4 @@
 task_1/tests/
 __pycache__/
 *.pdf
+task_1/data/

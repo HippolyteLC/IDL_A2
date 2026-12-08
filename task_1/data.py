@@ -53,8 +53,8 @@ def _load_hf_subset(cfg):
     )
     if not shards:
         raise ValueError(f"No parquet shards for split '{cfg.hf_split}' in {cfg.hf_dataset}")
-    local_path = hf_hub_download(cfg.hf_dataset, repo_type="dataset", filename=shards[0])
-    return load_dataset("parquet", data_files=local_path, split="train")
+    local_path = hf_hub_download(cfg.hf_dataset, repo_type="dataset", filename=shards[0], cache_dir=str(cfg.data_cache_dir))
+    return load_dataset("parquet", data_files=local_path, split="train", cache_dir=str(cfg.data_cache_dir))
 
 
 def load_hf_images(cfg):
@@ -69,7 +69,7 @@ def load_hf_images(cfg):
     if cfg.max_samples is not None:
         ds = _load_hf_subset(cfg)
     else:
-        ds = load_dataset(cfg.hf_dataset, cfg.hf_config_name, split=cfg.hf_split)
+        ds = load_dataset(cfg.hf_dataset, cfg.hf_config_name, split=cfg.hf_split, cache_dir=str(cfg.data_cache_dir))
     column = cfg.image_column
     if not column:
         for name, feat in ds.features.items():

@@ -8,6 +8,13 @@ from .training import train_cae, train_gan, train_vae
 from .utils import load_checkpoint, save_checkpoint
 
 
+def _maybe_compile(models, cfg, device):
+    if cfg.compile and device.type == "cuda":
+        for name in ["cae", "vae", "gan_generator", "gan_discriminator"]:
+            models[name] = torch.compile(models[name])
+    return models
+
+
 def build_models(cfg, device):
     return {
         "cae": CAE(in_channels=cfg.in_channels, latent_dim=cfg.cae_latent_dim, filters=cfg.num_filters).to(device),
@@ -36,6 +43,7 @@ def load_models(cfg, device):
     models["vae"].load_state_dict(vae_ckpt["model"])
     models["gan_generator"].load_state_dict(gan_ckpt["generator"])
     models["gan_discriminator"].load_state_dict(gan_ckpt["discriminator"])
+    models = _maybe_compile(models, cfg, device)
     histories = {"CAE": cae_ckpt["history"], "VAE": vae_ckpt["history"], "GAN": gan_ckpt["history"]}
     return models, histories
 
@@ -85,7 +93,7 @@ def experiment_1_training_stability(cfg, device, train_x, val_x, skip_training=F
         models, histories = load_models(cfg, device)
     else:
         cfg.checkpoint_dir.mkdir(parents=True, exist_ok=True)
-        models = build_models(cfg, device)
+        models = _maybe_compile(build_models(cfg, device), cfg, device)
         histories = {}
 
         def cae_hook(epoch, model):
@@ -104,6 +112,7 @@ def experiment_1_training_stability(cfg, device, train_x, val_x, skip_training=F
             batch_size=cfg.batch_size_cae,
             checkpoint_path=cfg.checkpoint_dir / "cae.pt",
             sample_hook=cae_hook,
+            amp=cfg.amp,
         )
 
         def vae_hook(epoch, model):
@@ -122,6 +131,7 @@ def experiment_1_training_stability(cfg, device, train_x, val_x, skip_training=F
             batch_size=cfg.batch_size_vae,
             checkpoint_path=cfg.checkpoint_dir / "vae.pt",
             sample_hook=vae_hook,
+            amp=cfg.amp,
         )
 
         def gan_hook(epoch, generator, fixed_noise):
@@ -145,6 +155,7 @@ def experiment_1_training_stability(cfg, device, train_x, val_x, skip_training=F
             fixed_noise=fixed_noise,
             checkpoint_path=cfg.checkpoint_dir / "gan.pt",
             sample_hook=gan_hook,
+            amp=cfg.amp,
         )
 
     plot_training_curves(histories, cfg.results_dir / "training_curves.png")
