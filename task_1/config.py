@@ -42,6 +42,7 @@ class Config:
     compile: bool = False
 
     seed: int = 42
+    models: tuple[str, ...] = ("cae", "vae", "gan")  # which models experiment 1 trains
     checkpoint_dir: Path = TASK_DIR / "checkpoints"
     results_dir: Path = TASK_DIR / "results"
     sample_grid_n: int = 3

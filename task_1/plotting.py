@@ -23,7 +23,11 @@ def grid_plot(images, epoch="", name="", n=3, save=False, scale=False, save_dir=
         if index < len(images):
             ax.imshow(images[index])
         ax.axis("off")
-    fig.suptitle(f"{name} {epoch}", fontsize=14)
+    if isinstance(epoch, int):
+        title = f"{name} - {epoch} epochs"
+    else:
+        title = f"{name} {epoch}".strip()
+    fig.suptitle(title, fontsize=14)
     plt.tight_layout()
     if save:
         save_dir = save_dir or "results"
@@ -54,21 +58,6 @@ def plot_image_rows(rows, out_path, name=""):
                 ax.text(-0.05, 0.5, label, transform=ax.transAxes, rotation=90, ha="right", va="center", fontsize=9)
     if name:
         fig.suptitle(name, fontsize=14)
-    fig.tight_layout()
-    os.makedirs(os.path.dirname(str(out_path)), exist_ok=True)
-    fig.savefig(str(out_path), bbox_inches="tight")
-    plt.close(fig)
-
-
-def plot_interpolation_row(images, name, out_path, scale=False):
-    """images: sequence [endpoint_a, interp_1, ..., endpoint_b]; rendered as a single row."""
-    images = _prep_images(images, scale=scale)
-    n = len(images)
-    fig, axes = plt.subplots(1, n, figsize=(1.8 * n, 2.1), squeeze=False)
-    for ax, img in zip(axes[0], images):
-        ax.imshow(img)
-        ax.axis("off")
-    fig.suptitle(name, fontsize=12)
     fig.tight_layout()
     os.makedirs(os.path.dirname(str(out_path)), exist_ok=True)
     fig.savefig(str(out_path), bbox_inches="tight")

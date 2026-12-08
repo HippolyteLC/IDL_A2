@@ -23,7 +23,7 @@ Refactoring of the notebook into a small Python package that trains three genera
 2. **Random latent comparison** — decodes randomly sampled latent vectors with each model (CAE latents sampled uniform in [0,1] since its encoder is sigmoid-bounded; VAE/GAN sample `z ~ N(0, I)`), alongside true reconstructions of real images. Produces `results/reconstructions.png` and `results/random_latent_decodes.png`.
 3. **Latent interpolation** — for each model, decodes two random latents and the linear interpolations between them (endpoints + 4 midpoints). Produces `results/interpolation_{cae,vae,gan}.png`.
 
-Model checkpoints are written to `task_1/checkpoints/` (`cae.pt`, `vae.pt`, `gan.pt`).
+Model checkpoints are written to the active run directory (see "Run directories" below).
 
 ## Usage
 
@@ -31,19 +31,23 @@ Model checkpoints are written to `task_1/checkpoints/` (`cae.pt`, `vae.pt`, `gan
 # quick prototype run (tiny subset, 2 epochs, synthetic data)
 python -m task_1.run_experiments --quick --source synthetic
 
-# quick prototype run on the real dataset (downloads one ~38MB parquet shard, then cached)
+# quick prototype run on the real dataset (downloads one ~475MB parquet shard, then cached)
 python -m task_1.run_experiments --quick --source hf
 
 # full run on a GPU machine: mixed precision + torch.compile
+# NOTE: the full split is ~7.6GB (16 shards) - intended for the GPU box
 python -m task_1.run_experiments --source hf --amp --compile
 
-# re-run experiments 2-3 from saved checkpoints
-python -m task_1.run_experiments --skip-training
+# train only a subset of the models (experiments 2-3 then use just those)
+python -m task_1.run_experiments --quick --source synthetic --models gan
+
+# re-run experiments 2-3 from a previous run's checkpoints
+python -m task_1.run_experiments --skip-training --run-dir task_1/runs/<run>
 ```
 
 GPU performance notes: `--amp` enables mixed precision (bf16, fp16 fallback on older GPUs) and `--compile` wraps the models in `torch.compile`; both are no-ops on CPU. cudnn.benchmark and TF32 are enabled automatically on CUDA. For an RTX 4060 8GB the current batch sizes fit comfortably; raise the VAE batch (`--batch-size-vae 64`) for throughput if desired.
 
-Outputs and caches: dataset cache lives in `task_1/data/`, trained weights in `task_1/checkpoints/`, all figures in `task_1/results/`.
+Outputs and caches: every invocation creates a run directory `task_1/runs/<timestamp>_<config-hash>/` containing `config.json` (the full resolved hyperparameters plus runtime info), `checkpoints/` and `results/`. `--run-dir <path>` reuses an existing run's checkpoints/results — pass the same data/HP flags as the original run (the `config.json` there is a record, not an input). The dataset cache lives in `task_1/data/`.
 
 Dependencies are listed in `requirements.txt`; install CPU torch with `pip install torch --index-url https://download.pytorch.org/whl/cpu` (see comment there for the CUDA build used on GPU machines). Device is auto-detected, so the same commands run locally (CPU) and on a GPU machine.
 
@@ -51,5 +55,5 @@ Dependencies are listed in `requirements.txt`; install CPU torch with `pip insta
 
 - All randomness (data shuffle/split, weight init, latent sampling, GAN fixed noise) is controlled by a single `--seed` (default 42) applied via `utils.set_seed`.
 - The train/validation split is deterministic given the seed; experiment 2/3 latent draws are seeded the same way, so re-running with the same seed and checkpoints reproduces the same figures.
-- Trained weights and per-epoch loss histories are stored in `task_1/checkpoints/*.pt`; `--skip-training` reloads them so plots can be regenerated without retraining.
+- Trained weights and per-epoch loss histories are stored in each run's `checkpoints/*.pt`; `--skip-training --run-dir <run>` reloads them so plots can be regenerated without retraining. The hyperparameters that produced every run are recorded in its `config.json`.
 - Run tests with `.venv/bin/python -m pytest -q`.
