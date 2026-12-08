@@ -18,6 +18,7 @@ class Config:
     max_samples: int | None = None
     val_fraction: float = 0.1
     synthetic_samples: int = 128
+    data_cache_dir: Path = TASK_DIR / "data"
 
     cae_latent_dim: int = 512
     vae_latent_dim: int = 64
@@ -37,6 +38,8 @@ class Config:
     epochs_vae: int = 20
     epochs_gan: int = 20
     sample_every: int = 5
+    amp: bool = False
+    compile: bool = False
 
     seed: int = 42
     checkpoint_dir: Path = TASK_DIR / "checkpoints"

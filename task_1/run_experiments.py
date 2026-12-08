@@ -7,7 +7,7 @@ matplotlib.use("Agg")
 from . import experiments
 from .config import Config
 from .data import load_data
-from .utils import get_device, set_seed
+from .utils import enable_fast_gpu, get_device, set_seed
 
 
 def parse_args(argv=None):
@@ -29,6 +29,8 @@ def parse_args(argv=None):
     parser.add_argument("--batch-size-gan", type=int, default=None)
     parser.add_argument("--sample-every", type=int, default=None, help="save sample grids every k epochs")
     parser.add_argument("--skip-training", action="store_true", help="load checkpoints instead of training")
+    parser.add_argument("--amp", action="store_true", help="mixed precision on GPU (bf16, fp16 fallback)")
+    parser.add_argument("--compile", action="store_true", help="torch.compile the models (GPU only)")
     parser.add_argument("--seed", type=int, default=None)
     return parser.parse_args(argv)
 
@@ -53,6 +55,10 @@ def apply_overrides(cfg, args):
     }
     if args.force_grayscale:
         cfg.force_grayscale = True
+    if args.amp:
+        cfg.amp = True
+    if args.compile:
+        cfg.compile = True
     for key, value in overrides.items():
         if value is not None:
             setattr(cfg, key, value)
@@ -68,6 +74,7 @@ def main(argv=None):
 
     set_seed(cfg.seed)
     device = get_device()
+    enable_fast_gpu(device)
     print(f"Using device: {device}")
     print(f"Data source: {cfg.data_source} ({cfg.hf_dataset if cfg.data_source == 'hf' else cfg.npy_path if cfg.data_source == 'npy' else 'random noise'})")
 

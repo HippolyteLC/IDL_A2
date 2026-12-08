@@ -34,12 +34,16 @@ python -m task_1.run_experiments --quick --source synthetic
 # quick prototype run on the real dataset (downloads one ~38MB parquet shard, then cached)
 python -m task_1.run_experiments --quick --source hf
 
-# full run: downloads the entire split (~600MB) - intended for the GPU machine
-python -m task_1.run_experiments --source hf
+# full run on a GPU machine: mixed precision + torch.compile
+python -m task_1.run_experiments --source hf --amp --compile
 
 # re-run experiments 2-3 from saved checkpoints
 python -m task_1.run_experiments --skip-training
 ```
+
+GPU performance notes: `--amp` enables mixed precision (bf16, fp16 fallback on older GPUs) and `--compile` wraps the models in `torch.compile`; both are no-ops on CPU. cudnn.benchmark and TF32 are enabled automatically on CUDA. For an RTX 4060 8GB the current batch sizes fit comfortably; raise the VAE batch (`--batch-size-vae 64`) for throughput if desired.
+
+Outputs and caches: dataset cache lives in `task_1/data/`, trained weights in `task_1/checkpoints/`, all figures in `task_1/results/`.
 
 Dependencies are listed in `requirements.txt`; install CPU torch with `pip install torch --index-url https://download.pytorch.org/whl/cpu` (see comment there for the CUDA build used on GPU machines). Device is auto-detected, so the same commands run locally (CPU) and on a GPU machine.
 
