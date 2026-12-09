@@ -1,154 +1,152 @@
-
+import torch
 import torch.nn as nn
 
-LSTM_DEPTH = 1
 
+class _CNNFrameExtractor(nn.Module):
+    """Per-frame CNN: (B, T, 1, 28, 28) -> (B, T, hidden)."""
 
-class Text2TextRNN(nn.Module):
-    """
-    Sequence-to-sequence RNN model for arithmetic queries in PyTorch
-    """
-    def __init__(self, vocab_size=len(unique_characters), hidden_size=256, max_target_len=max_answer_length):
+    def __init__(self, hidden_size):
         super().__init__()
-        self.vocab_size = vocab_size
-        self.hidden_size = hidden_size
-        self.max_target_len = max_target_len
-        
-        # Encoder: reads query sequence of length 5
-        self.encoder = nn.LSTM(input_size=vocab_size, hidden_size=hidden_size, batch_first=True, num_layers=LSTM_DEPTH)
-        
-        # Decoder: receives context vector repeated for 3 output steps
-        self.decoder = nn.LSTM(input_size=hidden_size, hidden_size=hidden_size, batch_first=True)
-        
-        # Output projection to character vocabulary logits
-        self.fc = nn.Linear(hidden_size, vocab_size)
+        self.net = nn.Sequential(
+            nn.Conv2d(1, 8, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(8, 16, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            nn.Flatten(start_dim=1),
+            nn.Linear(16 * 7 * 7, hidden_size),
+        )
 
     def forward(self, x):
-        # x: (Batch, seq_len=5, vocab_size=13)
-        _, (h_n, _) = self.encoder(x) # h_n: (1, Batch, hidden_size)
-        
-        # Format context vector as (Batch, 1, hidden_size) and repeat 3 times
-        context = h_n.permute(1, 0, 2)
-        decoder_input = context.repeat(1, self.max_target_len, 1) # (Batch, 3, hidden_size)
-        
-        # Decode
-        decoder_out, _ = self.decoder(decoder_input) # (Batch, 3, hidden_size)
-        logits = self.fc(decoder_out)                # (Batch, 3, vocab_size)
-        return logits
+        b, t = x.shape[0], x.shape[1]
+        feats = self.net(x.reshape(b * t, *x.shape[2:]))
+        return feats.reshape(b, t, -1)
 
 
+class Seq2SeqTextHead(nn.Module):
+    """Shared encoder/decoder machinery: top-layer context repeated for T decoder steps.
 
-
-class Image2TextRNN(nn.Module):
+    out_vocabs gives the number of classes per output step; a uniform tuple uses one
+    shared output head (notebook behaviour), e.g. (13, 13, 13) for 3-char one-hot text.
+    A mixed tuple like (2, 256) gives per-step heads (binary answers: sign, byte).
+    forward returns (B, T, K) logits in the uniform case, else a list of (B, k) logits.
     """
-    Sequence-to-sequence RNN model for arithmetic queries in PyTorch
-    """
-    def __init__(self, vocab_size=len(unique_characters), hidden_size=256, max_target_len=max_answer_length, feature_extr='linear'):
+
+    def __init__(self, hidden_size, out_vocabs, num_layers=1):
         super().__init__()
-        self.vocab_size = vocab_size
+        self.out_vocabs = tuple(out_vocabs)
+        self.target_len = len(self.out_vocabs)
+        self.num_layers = num_layers
         self.hidden_size = hidden_size
-        self.max_target_len = max_target_len
+        self.uniform_head = len(set(self.out_vocabs)) == 1
+        if self.uniform_head:
+            self.head = nn.Linear(hidden_size, self.out_vocabs[0])
+        else:
+            self.heads = nn.ModuleList([nn.Linear(hidden_size, k) for k in self.out_vocabs])
+        self.decoder = nn.LSTM(
+            input_size=hidden_size, hidden_size=hidden_size, batch_first=True, num_layers=1
+        )
 
+    def _decode(self, h_n):
+        context = h_n[-1].unsqueeze(1).repeat(1, self.target_len, 1)
+        decoder_out, _ = self.decoder(context)
+        if self.uniform_head:
+            return self.head(decoder_out)
+        return [head(decoder_out[:, t]) for t, head in enumerate(self.heads)]
+
+
+class Text2TextRNN(Seq2SeqTextHead):
+    def __init__(self, input_size=13, out_vocabs=(13, 13, 13), hidden_size=256, num_layers=1):
+        super().__init__(hidden_size, out_vocabs, num_layers)
+        self.encoder = nn.LSTM(
+            input_size=input_size, hidden_size=hidden_size, batch_first=True, num_layers=num_layers
+        )
+
+    def forward(self, x):
+        _, (h_n, _) = self.encoder(x)
+        return self._decode(h_n)
+
+    def encode(self, x):
+        """Final encoder hidden states, one per layer: (num_layers, B, hidden)."""
+        _, (h_n, _) = self.encoder(x)
+        return h_n
+
+
+class Image2TextRNN(Seq2SeqTextHead):
+    def __init__(self, out_vocabs=(13, 13, 13), hidden_size=256, num_layers=1, feature_extr="linear"):
+        super().__init__(hidden_size, out_vocabs, num_layers)
+        if feature_extr == "linear":
+            self.feature_extractor = nn.Sequential(
+                nn.Flatten(start_dim=2),
+                nn.Linear(28 * 28, 512),
+                nn.ReLU(),
+                nn.Linear(512, 512),
+                nn.ReLU(),
+                nn.Linear(512, hidden_size),
+            )
+        elif feature_extr == "cnn":
+            self.feature_extractor = _CNNFrameExtractor(hidden_size)
+        else:
+            raise ValueError(f"Unknown feature extractor: {feature_extr}")
         self.feature_extr = feature_extr
-        
-        # Encode images into compressed representation (256,)
-        def feature_extractor():
-            if feature_extr == 'linear':
-                feature_extractor = nn.Sequential(
-                    nn.Flatten(start_dim=2),
-                    nn.Linear(28*28, 512), 
-                    nn.ReLU(),
-                    nn.Linear(512, 512), 
-                    nn.ReLU(),
-                    nn.Linear(512,hidden_size),
-                )
-            else:
-                feature_extractor = nn.Sequential(
-                    nn.Flatten(start_dim=0, end_dim=1),
-                    nn.Conv2D(c_i, 8, kernel_size=3, stride=2, padding=1),
-                    nn.ReLU(),
-                    nn.Conv2D(8, 16, kernel_size=3, stride=2, padding=1),
-                    nn.ReLU(),
-                    nn.Flatten(),
-                    nn.Linear(16 * 7 * 7, hidden_size),
-                )
-            return feature_extractor
-        self.feature_extractor = feature_extractor
-        self.relu = nn.ReLU()
-
-        # Encoder: reads query sequence of length 5
-        self.encoder = nn.LSTM(input_size=vocab_size, hidden_size=hidden_size, batch_first=True, num_layers=LSTM_DEPTH)
-        
-        # Decoder: receives context vector repeated for 3 output steps
-        self.decoder = nn.LSTM(input_size=hidden_size, hidden_size=hidden_size, batch_first=True)
-        
-        # Output projection to character vocabulary logits
-        self.fc = nn.Linear(hidden_size, vocab_size)
+        self.encoder = nn.LSTM(
+            input_size=hidden_size, hidden_size=hidden_size, batch_first=True, num_layers=num_layers
+        )
 
     def forward(self, x):
         if x.ndim == 4:
-            # handles no c_in, adds 1 in B, C_in, 1, H, W
             x = x.unsqueeze(2)
-        compressor = self.feature_extractor()
+        feats = self.feature_extractor(x)
+        _, (h_n, _) = self.encoder(feats)
+        return self._decode(h_n)
 
-        _, (h_n, _) = self.encoder(compressor(x)) # h_n: (1, Batch, hidden_size)
-        
-        # Format context vector as (Batch, 1, hidden_size) and repeat 3 times
-        context = h_n.permute(1, 0, 2)
-        decoder_input = context.repeat(1, self.max_target_len, 1) # (Batch, 3, hidden_size)
-        
-        # Decode
-        decoder_out, _ = self.decoder(decoder_input) # (Batch, 3, hidden_size)
-        logits = self.fc(decoder_out)                # (Batch, 3, vocab_size)
-        return logits
+    def encode(self, x):
+        if x.ndim == 4:
+            x = x.unsqueeze(2)
+        feats = self.feature_extractor(x)
+        _, (h_n, _) = self.encoder(feats)
+        return h_n
 
 
 class Text2ImageRNN(nn.Module):
-    """
-    Sequence-to-sequence RNN model for arithmetic queries in PyTorch
-    """
-    def __init__(self, vocab_size=len(unique_characters), hidden_size=256, max_target_len=max_answer_length, filters=64):
-        super().__init__()
-        self.vocab_size = vocab_size
-        self.hidden_size = hidden_size
-        self.max_target_len = max_target_len
-        self.filters
-        
-        # Encoder: reads query sequence of length 5
-        self.encoder = nn.LSTM(input_size=vocab_size, hidden_size=hidden_size, batch_first=True, num_layers=LSTM_DEPTH)
-        
-        # Decoder: receives context vector repeated for 3 output steps
-        self.decoder = nn.LSTM(input_size=hidden_size, hidden_size=hidden_size, batch_first=True)
-        
-        # Output projection to character vocabulary logits
-        self.fc = nn.Linear(hidden_size, vocab_size)
+    """Text -> 3 answer-digit images (28x28). forward returns logits; use predict() for [0,1] images."""
 
-        # Output projection to image
-        reduce_channels_to = int(filters//2)
-        self.deconv_out = nn.Sequential(
+    def __init__(self, input_size=13, hidden_size=256, num_layers=1, filters=64, target_len=3):
+        super().__init__()
+        self.filters = filters
+        self.target_len = target_len
+        self.num_layers = num_layers
+        self.hidden_size = hidden_size
+        self.encoder = nn.LSTM(
+            input_size=input_size, hidden_size=hidden_size, batch_first=True, num_layers=num_layers
+        )
+        self.decoder = nn.LSTM(
+            input_size=hidden_size, hidden_size=hidden_size, batch_first=True, num_layers=1
+        )
+        reduce_channels_to = max(1, filters // 2)
+        self.deconv = nn.Sequential(
             nn.Linear(hidden_size, filters * 7 * 7),
             nn.ReLU(),
+        )
+        self.conv = nn.Sequential(
             nn.ConvTranspose2d(filters, filters, kernel_size=4, stride=2, padding=1),
             nn.ReLU(),
             nn.ConvTranspose2d(filters, reduce_channels_to, kernel_size=4, stride=2, padding=1),
             nn.ReLU(),
-            nn.Conv2D(reduce_channels_to, 1, kernel_size=3, stride=1, padding=1),
+            nn.Conv2d(reduce_channels_to, 1, kernel_size=3, stride=1, padding=1),
         )
-        self.sigm = nn.Sigmoid()
 
     def forward(self, x):
-        # x: (Batch, seq_len=5, vocab_size=13)
-        _, (h_n, _) = self.encoder(x) # h_n: (1, Batch, hidden_size)
-        
-        # Format context vector as (Batch, 1, hidden_size) and repeat 3 times
-        context = h_n.permute(1, 0, 2)
-        decoder_input = context.repeat(1, self.max_target_len, 1) # (Batch, 3, hidden_size)
-        
-        # Decode
-        decoder_out, _ = self.decoder(decoder_input) # (Batch, 3, hidden_size)
+        _, (h_n, _) = self.encoder(x)
+        context = h_n[-1].unsqueeze(1).repeat(1, self.target_len, 1)
+        decoder_out, _ = self.decoder(context)
+        b, t, _ = decoder_out.shape
+        feats = self.deconv(decoder_out).reshape(b * t, self.filters, 7, 7)
+        logits = self.conv(feats).reshape(b, t, 28, 28)
+        return logits
 
-        # Convert to img
-        decoder_out = decoder_out.view(-1, self.filters, 7, 7)
-        out = self.sigm(self.deconv_out(decoder_out)) # sigm activation to get normalized 0 - 255 pixel vals. 
+    def predict(self, x):
+        return torch.sigmoid(self.forward(x))
 
-        return out
+    def encode(self, x):
+        _, (h_n, _) = self.encoder(x)
+        return h_n

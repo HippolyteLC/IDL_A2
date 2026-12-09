@@ -1,6 +1,6 @@
 # IDL_A2
 
-Introduction to Deep Learning, Assignment 2. Task 1 (generative models) lives in [`task_1/`](task_1/); the original notebook (`A2_GenerativeModels.ipynb`) is kept as reference and is not executed directly.
+Introduction to Deep Learning, Assignment 2. Task 1 (generative models) lives in [`task_1/`](task_1/) and task 2 (RNN arithmetic) in [`task_2/`](task_2/); the original notebooks are kept as reference and are not executed directly.
 
 ## Task 1 codebase
 
@@ -58,3 +58,42 @@ Dependencies are listed in `requirements.txt`; install CPU torch with `pip insta
 - Trained weights and per-epoch loss histories are stored in each run's `checkpoints/*.pt`; `--skip-training --run-dir <run>` reloads them so plots can be regenerated without retraining. The hyperparameters that produced every run are recorded in its `config.json`.
 - Caveat: `cudnn.benchmark` (enabled automatically on CUDA) lets cuDNN pick fastest kernels per shape, which can introduce tiny run-to-run numeric differences on GPU. Strict bit-wise reproducibility would require disabling it.
 - Run tests with `.venv/bin/python -m pytest -q`.
+
+## Task 2 codebase
+
+Refactoring of `task_2/A2_RNNs.ipynb` into a package that trains seq2seq RNNs on arithmetic: text-to-text (one-hot and binary encodings), image-to-text (MNIST-digit-rendered queries) and text-to-image (rendered answers). Highest integer, operands and seed are configurable; with the defaults every `(i, op, j)` pair occurs exactly once, so the random splits below test compositional generalization.
+
+| Module | Purpose |
+| --- | --- |
+| `task_2/config.py` | `Config` dataclass (+ `apply_quick()` prototyping mode): `highest_integer`, `operands`, `embedding` (onehot/binary/both), `hidden_size`, `depths`, `splits`, epochs/batch/lr, figure sizes |
+| `task_2/data.py` | MNIST via Hugging Face `ylecun/mnist` (cached `.npz`), glyph rendering of queries/answers (cv2 + scipy rotate, `*`/`/` glyphs for the OOD probe), one-hot and binary encoders, category annotations (carries, borrows, cross-zero, result buckets), seeded splits and loaders |
+| `task_2/models.py` | `Text2TextRNN`, `Image2TextRNN` (linear/cnn feature extractor), `Text2ImageRNN`; LSTM encoder + decoding LSTM with per-step heads. Binary answers use mixed heads `(2, 256)` (sign class + magnitude byte); a `encode()` hook returns per-layer encoder states for experiment c |
+| `task_2/training.py` | Shared train/eval loops for all text-headed models plus the BCE pixel loss for text2img; per-epoch eval and checkpointing |
+| `task_2/plotting.py` | Loss/accuracy curves, failure-category bars, failure examples, text2img samples, PCA latent scatters, OOD probe table |
+| `task_2/experiments.py` | Runs the full matrix (3 splits x 4 depths x 4 modalities = 48 runs) and writes `metrics.csv`/`failure_*.csv` plus the experiment figures below |
+| `task_2/run_experiments.py` | CLI entry point |
+| `task_2/tests/test_task2_smoke.py` | Fast smoke tests (shapes, encodings, 1-epoch trainings, end-to-end run on synthetic MNIST) |
+
+### Experiments (run in this order)
+
+1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits, then reports per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split), decoded failure examples, and an OOD probe on `*` / `/` queries that never appear in training.
+2. **b — Text2Image** — generated answer images per depth and one cross-depth comparison strip.
+3. **c — Depth & latent space** — PCA scatter of encoder latents (fixed 50 test queries, one plot per input modality, 200 points each) across depths {1, 2, 4, 8}, plus depth comparisons for experiments a/b.
+
+Outputs (per run directory): `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses), `failure_categories.csv`, `failure_examples.csv`, `config.json`, and the `exp_*` figures.
+
+## Task 2 usage
+
+```bash
+# quick prototype run (hi=1, 2 epochs, hidden 128)
+python -m task_2.run_experiments --quick
+
+# full matrix (48 runs x 10 epochs) - intended for a GPU machine
+python -m task_2.run_experiments
+
+# subsets
+python -m task_2.run_experiments --splits 0.9 --depths 1,2 --embedding onehot
+python -m task_2.run_experiments --experiments c --skip-training --run-dir task_2/runs/<run>
+```
+
+Useful flags: `--experiments a,b,c`, `--splits`, `--depths`, `--embedding`, `--feature-extr`, `--highest-integer`, `--epochs`, `--batch-size`, `--hidden-size`, `--seed`, `--skip-training`, `--run-dir`. Every invocation creates `task_2/runs/<timestamp>_<config-hash>/` with `config.json`, `checkpoints/` and `results/`; re-runs reuse existing checkpoints, so interrupted matrices resume where they stopped. The MNIST cache and dataset `.npz` live in `task_2/data/`.
