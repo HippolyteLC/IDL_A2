@@ -20,7 +20,7 @@ class Config:
     depths: tuple = (1, 2, 4, 8)
     depth_sweep_split: float = 0.9  # split whose checkpoints feed the depth comparisons (exp b/c)
     pca_inputs: int = 25
-    text2img_samples: int = 3
+    text2img_samples: int = 5
     failure_examples: int = 3
     seed: int = 42
     data_dir: Path = TASK_DIR / "data"
@@ -32,7 +32,7 @@ class Config:
         self.epochs = 2
         self.hidden_size = 128
         self.pca_inputs = 12
-        self.text2img_samples = 3
+        self.text2img_samples = 5
         self.failure_examples = 2
 
     @property

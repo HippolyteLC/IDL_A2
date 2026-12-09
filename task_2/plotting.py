@@ -99,7 +99,15 @@ def plot_text2img_depth_comparison(rows, out_path, title=""):
     """
     depths = sorted(rows[0][3])
     n = len(rows)
-    fig, axes = plt.subplots(n, 1 + len(depths), figsize=(1.15 * (1 + len(depths)), 1.7 * n), squeeze=False)
+    col_w = 1.15
+    gt0 = np.asarray(rows[0][2])
+    frames = gt0.shape[0] if gt0.ndim == 3 else 1
+    row_h = col_w * gt0.shape[-2] / (frames * gt0.shape[-1]) + 0.12  # strip aspect + small gap
+    fig, axes = plt.subplots(
+        n, 1 + len(depths),
+        figsize=(col_w * (1 + len(depths)), row_h * n + (0.3 if title else 0.0)),
+        squeeze=False,
+    )
     for r, (query, answer, gt, gens) in enumerate(rows):
         cols = [("target", np.asarray(gt))] + [(f"depth {d}", np.asarray(gens[d])) for d in depths]
         for c, (label, img) in enumerate(cols):
@@ -110,10 +118,12 @@ def plot_text2img_depth_comparison(rows, out_path, title=""):
             ax.axis("off")
             if r == 0:
                 ax.set_title(label, fontsize=8)
-        axes[r][0].set_ylabel(f"{query.strip()} = {answer.strip()}", rotation=0, ha="right", va="center", fontsize=8)
+        # axis("off") hides ylabels, so draw the query as free text instead
+        axes[r][0].text(-0.02, 0.5, f"{query.strip()} = {answer.strip()}", transform=axes[r][0].transAxes,
+                        ha="right", va="center", fontsize=8)
     if title:
         fig.suptitle(title, fontsize=11)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.9) if title else None)
     _save(fig, out_path)
 
 
