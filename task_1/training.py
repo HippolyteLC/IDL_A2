@@ -103,6 +103,7 @@ def train_vae(model, train_x, val_x, device, epochs=5, lr=1e-3, batch_size=64, c
     )
 
 
+
 def train_gan(generator, discriminator, dataset_scaled, latent_dim, device, n_epochs=20, batch_size=64, lr=2e-4, fixed_noise=None, checkpoint_path=None, sample_hook=None):
     """Notebook GAN training loop, extended with loss history, fixed-noise sampling and checkpointing.
 
