@@ -10,7 +10,6 @@ from .plotting import (
     plot_failure_bars_grid,
     plot_latent_scatter_combined,
     plot_text2img_depth_comparison,
-    plot_text2img_samples,
 )
 from .training import (
     decode_logits,
@@ -278,7 +277,7 @@ def experiment_a(cfg, evals, split_cache, example_rows, mnist):
             title=f"Failure modes by category ({_split_label(cfg.depth_sweep_split)})",
         )
 
-    for modality in ("t2t_onehot", "img2t"):
+    for modality in TEXT_MODELS:
         grouped = {}
         for row in example_rows:
             if row["model"] != modality or row["ok"]:
@@ -350,7 +349,7 @@ def _ood_probe(cfg, split_cache, mnist, device):
 
 
 def experiment_b(cfg, device, split_cache):
-    """Text2Image sampling: per-depth sample figures + one cross-depth comparison figure."""
+    """Text2Image sampling: one combined figure - target column plus one generated column per depth."""
     packs = split_cache[cfg.depth_sweep_split]["t2i"]
     idx = _pick_text2img_queries(packs["test"]["queries"], packs["test"]["answers"],
                                  cfg.text2img_samples, cfg.seed)
@@ -363,19 +362,13 @@ def experiment_b(cfg, device, split_cache):
         model = _build_model(cfg, "t2i", depth).to(device)
         model.load_state_dict(load_checkpoint(cfg.checkpoint_dir / f"{key}.pt", map_location=device)["model"])
         model.eval()
-        gen = _generate_text2img(model, packs["test"]["inputs"][idx], device)
-        samples_by_depth[depth] = gen
-        samples = [(queries[i], answers[i], gt[i], gen[i]) for i in range(len(idx))]
-        plot_text2img_samples(
-            samples, cfg.results_dir / f"exp_b_samples_d{depth}.png",
-            title=f"Text2Image samples (depth {depth}, {_split_label(cfg.depth_sweep_split)})",
-        )
+        samples_by_depth[depth] = _generate_text2img(model, packs["test"]["inputs"][idx], device)
     rows = [
         (queries[i], answers[i], gt[i], {d: samples_by_depth[d][i] for d in cfg.depths})
         for i in range(len(idx))
     ]
     plot_text2img_depth_comparison(
-        rows, cfg.results_dir / "exp_b_depth_comparison.png",
+        rows, cfg.results_dir / "exp_b_samples.png",
         title=f"Text2Image across depths ({_split_label(cfg.depth_sweep_split)})",
     )
 
