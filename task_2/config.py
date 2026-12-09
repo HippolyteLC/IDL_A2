@@ -19,7 +19,7 @@ class Config:
     splits: tuple = (0.5, 0.25, 0.9)  # train fractions (test gets the rest)
     depths: tuple = (1, 2, 4, 8)
     depth_sweep_split: float = 0.9  # split whose checkpoints feed the depth comparisons (exp b/c)
-    pca_inputs: int = 25
+    pca_inputs: int = 100
     text2img_samples: int = 5
     failure_examples: int = 3
     seed: int = 42
