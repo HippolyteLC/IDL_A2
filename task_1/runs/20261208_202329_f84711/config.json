@@ -1,0 +1,52 @@
+{
+  "config": {
+    "amp": true,
+    "batch_size_cae": 64,
+    "batch_size_gan": 64,
+    "batch_size_vae": 8,
+    "beta_1": 0.5,
+    "cae_latent_dim": 512,
+    "checkpoint_dir": "/local/s4099699/IDL_A2/task_1/runs/20261208_202329_f84711/checkpoints",
+    "compile": true,
+    "data_cache_dir": "/local/s4099699/IDL_A2/task_1/data",
+    "data_source": "hf",
+    "epochs_cae": 20,
+    "epochs_gan": 20,
+    "epochs_vae": 20,
+    "force_grayscale": false,
+    "gan_latent_dim": 256,
+    "hf_config_name": null,
+    "hf_dataset": "bitmind/ffhq-256",
+    "hf_split": "train",
+    "image_column": "image",
+    "image_size": 64,
+    "lr_cae": 0.001,
+    "lr_gan": 0.0002,
+    "lr_vae": 0.001,
+    "max_samples": null,
+    "models": [
+      "cae",
+      "vae",
+      "gan"
+    ],
+    "n_downsampling_layers": 4,
+    "npy_path": "face_dataset_64x64.npy",
+    "num_filters": 128,
+    "results_dir": "/local/s4099699/IDL_A2/task_1/runs/20261208_202329_f84711/results",
+    "sample_every": 5,
+    "sample_grid_n": 3,
+    "seed": 42,
+    "synthetic_samples": 128,
+    "vae_filters": 64,
+    "vae_latent_dim": 64,
+    "val_fraction": 0.1
+  },
+  "runtime": {
+    "cuda_available": true,
+    "device": "cuda",
+    "git_rev": "a44cfc3",
+    "python": "3.11.16",
+    "timestamp": "2026-12-08T20:23:29",
+    "torch": "2.15.0+cu132"
+  }
+}
