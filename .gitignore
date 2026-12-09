@@ -5,7 +5,7 @@ __pycache__/
 task_1/data/
 task_1/runs/
 task_2/data/
-task_2/runs/
+#task_2/runs/
 data/
 CelebAMask-HQ.zip
 
