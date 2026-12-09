@@ -87,11 +87,8 @@ def _failure_bars_draw(series, ax):
     ax.set_xticks(np.arange(len(categories)))
     ax.set_xticklabels(categories, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("sequence accuracy (test)")
-    peak = max((y for _, accs in series for y in accs.values() if not np.isnan(y)), default=0.0)
-    ymax = min(1.05, max(0.2, np.ceil(peak * 1.25 / 0.05) * 0.05))
-    ax.set_ylim(0, ymax)
-    if ymax >= 1.0:
-        ax.axhline(1.0, color="grey", linewidth=0.5, linestyle="--")
+    ax.set_ylim(0, 1.05)
+    ax.axhline(1.0, color="grey", linewidth=0.5, linestyle="--")
     ax.legend(fontsize=8)
 
 
