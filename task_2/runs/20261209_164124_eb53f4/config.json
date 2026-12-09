@@ -1,0 +1,44 @@
+{
+  "config": {
+    "batch_size": 0,
+    "checkpoint_dir": "/home/hippo/projects/IDL_A2/task_2/runs/20261209_164124_eb53f4/checkpoints",
+    "data_dir": "/home/hippo/projects/IDL_A2/task_2/data",
+    "depth_sweep_split": 0.9,
+    "depths": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "embedding": "both",
+    "epochs": 2,
+    "failure_examples": 2,
+    "feature_extr": "linear",
+    "hidden_size": 128,
+    "highest_integer": 9,
+    "lr": 0.001,
+    "lstm_depth": 1,
+    "n_bits": 8,
+    "operands": [
+      "+",
+      "-"
+    ],
+    "pca_inputs": 12,
+    "results_dir": "/home/hippo/projects/IDL_A2/task_2/runs/20261209_164124_eb53f4/results",
+    "seed": 42,
+    "splits": [
+      0.5,
+      0.25,
+      0.9
+    ],
+    "text2img_samples": 3
+  },
+  "runtime": {
+    "cuda_available": false,
+    "device": "cpu",
+    "git_rev": "fdd1fb6",
+    "python": "3.11.17",
+    "timestamp": "2026-12-09T16:41:24",
+    "torch": "2.15.0+cpu"
+  }
+}

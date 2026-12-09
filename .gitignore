@@ -8,4 +8,4 @@ task_2/data/
 #task_2/runs/
 data/
 CelebAMask-HQ.zip
-
+*.pt
