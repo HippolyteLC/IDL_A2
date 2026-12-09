@@ -77,32 +77,19 @@ def _failure_bars_draw(series, ax):
     for g, (label, accs) in enumerate(series):
         xs = np.arange(len(categories)) + (g - (n_groups - 1) / 2) * width
         ys = [accs.get(c, np.nan) for c in categories]
-        ax.bar(xs, ys, width=width, label=label)
+        bars = ax.bar(xs, ys, width=width, label=label)
+        for bar, y in zip(bars, ys):
+            if np.isnan(y):
+                continue
+            ax.annotate(f"{y:.2f}", (bar.get_x() + bar.get_width() / 2, y),
+                        xytext=(0, 1), textcoords="offset points",
+                        ha="center", va="bottom", fontsize=6, rotation=90)
     ax.set_xticks(np.arange(len(categories)))
     ax.set_xticklabels(categories, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("sequence accuracy (test)")
     ax.set_ylim(0, 1.05)
     ax.axhline(1.0, color="grey", linewidth=0.5, linestyle="--")
     ax.legend(fontsize=8)
-
-
-def plot_failure_examples(rows, out_path, title="", examples_per_row=3):
-    """rows: list of (category, [(query, pred, true), ...]) rendered as a text table."""
-    fig_height = 0.35 + 0.42 * len(rows)
-    fig, ax = plt.subplots(figsize=(11, max(1.5, fig_height)))
-    ax.axis("off")
-    y = 1.0
-    dy = 1.0 / max(1, len(rows) + 1)
-    for category, examples in rows:
-        shown = examples[:examples_per_row]
-        text = "   ".join(f"{q} -> {p} (true {t})" for q, p, t in shown)
-        ax.text(0.0, y, category, fontsize=9, fontweight="bold", va="top", family="monospace")
-        ax.text(0.22, y, text, fontsize=8.5, va="top", family="monospace")
-        y -= dy
-    if title:
-        ax.set_title(title, fontsize=11)
-    fig.tight_layout()
-    _save(fig, out_path)
 
 
 def plot_text2img_samples(samples, out_path, title=""):
@@ -128,42 +115,58 @@ def plot_text2img_samples(samples, out_path, title=""):
     _save(fig, out_path)
 
 
-def plot_pca_scatter(points_by_label, out_path, title=""):
-    """points_by_label: label -> (n, hidden) array; all labels projected with one PCA fit."""
-    labels = list(points_by_label)
-    matrix = np.concatenate([points_by_label[k] for k in labels], axis=0)
-    pca = PCA(n_components=2)
-    proj = pca.fit_transform(matrix)
-    fig, ax = plt.subplots(figsize=(7, 6))
-    offsets = np.cumsum([0] + [len(points_by_label[k]) for k in labels])
-    for i, label in enumerate(labels):
-        sl = slice(offsets[i], offsets[i + 1])
-        ax.scatter(proj[sl, 0], proj[sl, 1], s=18, alpha=0.75, label=label)
-    var = pca.explained_variance_ratio_
-    ax.set_xlabel(f"PC1 ({var[0] * 100:.1f}%)")
-    ax.set_ylabel(f"PC2 ({var[1] * 100:.1f}%)")
-    ax.legend(fontsize=8, title="LSTM depth")
+def plot_text2img_depth_comparison(rows, out_path, title=""):
+    """rows: list of (query, true_answer, gt (3,28,28), {depth: gen (3,28,28)}).
+
+    Each generated answer is drawn as its own 3-frame strip at the same scale as the target.
+    """
+    depths = sorted(rows[0][3])
+    n = len(rows)
+    fig, axes = plt.subplots(n, 1 + len(depths), figsize=(1.15 * (1 + len(depths)), 1.7 * n), squeeze=False)
+    for r, (query, answer, gt, gens) in enumerate(rows):
+        cols = [("target", np.asarray(gt))] + [(f"depth {d}", np.asarray(gens[d])) for d in depths]
+        for c, (label, img) in enumerate(cols):
+            ax = axes[r][c]
+            if img.ndim == 3:
+                img = img[..., None]
+            ax.imshow(np.hstack([img[k][..., 0] for k in range(img.shape[0])]), cmap="gray")
+            ax.axis("off")
+            if r == 0:
+                ax.set_title(label, fontsize=8)
+        axes[r][0].set_ylabel(f"{query.strip()} = {answer.strip()}", rotation=0, ha="right", va="center", fontsize=8)
     if title:
-        ax.set_title(title)
+        fig.suptitle(title, fontsize=11)
     fig.tight_layout()
     _save(fig, out_path)
 
 
-def plot_ood_probe(rows, out_path, title=""):
-    """rows: list of (query, true_value, {model: prediction})."""
-    models = list(rows[0][2])
-    fig, ax = plt.subplots(figsize=(7, 0.5 + 0.4 * len(rows)))
-    ax.axis("off")
-    columns = ["query", "true"] + models
-    table = ax.table(
-        cellText=[[q, t] + [preds.get(m, "") for m in models] for q, t, preds in rows],
-        colLabels=columns,
-        loc="center",
-        cellLoc="center",
-    )
-    table.auto_set_font_size(False)
-    table.set_fontsize(9)
-    table.scale(1, 1.4)
+def plot_latent_scatter_combined(series, out_path, title=""):
+    """series: list of (modality, {depth_label: (n, hidden) latents}).
+
+    One PCA over all points so every modality/depth shares the same axes. Color families
+    per modality (green/blue/red), dark -> light with increasing depth.
+    """
+    families = {"t2t_onehot": "Greens", "t2t_binary": "Blues", "img2t": "Reds"}
+    matrix = np.concatenate([pts for _, depths in series for pts in depths.values()], axis=0)
+    pca = PCA(n_components=2)
+    proj = pca.fit_transform(matrix)
+    fig, ax = plt.subplots(figsize=(8.5, 7))
+    offset = 0
+    for modality, depths in series:
+        cmap = plt.get_cmap(families.get(modality, "viridis"))
+        ordered = sorted(depths.items(), key=lambda kv: float(kv[0].split()[-1]) if str(kv[0]).split()[-1].replace(".", "").isdigit() else np.inf)
+        n_depths = len(ordered)
+        for i, (depth_label, pts) in enumerate(ordered):
+            color = cmap(0.8 - 0.5 * (i / max(1, n_depths - 1)))
+            sl = slice(offset, offset + len(pts))
+            ax.scatter(proj[sl, 0], proj[sl, 1], s=20, alpha=0.75, color=color,
+                       label=f"{modality} {depth_label}")
+            offset += len(pts)
+    var = pca.explained_variance_ratio_
+    ax.set_xlabel(f"PC1 ({var[0] * 100:.1f}%)")
+    ax.set_ylabel(f"PC2 ({var[1] * 100:.1f}%)")
+    ax.legend(fontsize=7, ncol=2, markerscale=1.5)
     if title:
-        ax.set_title(title, fontsize=11)
+        ax.set_title(title)
+    fig.tight_layout()
     _save(fig, out_path)

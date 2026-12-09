@@ -188,8 +188,12 @@ def _to_bits(value, n_bits):
     return [float((value >> (n_bits - 1 - k)) & 1) for k in range(n_bits)]
 
 
-def encode_input_binary(queries, n_bits=8):
-    """(N, 3, n_bits) float32: [operand bits][operator one-hot in first 2 slots][operand bits]."""
+def encode_input_binary(queries, n_bits=8, strict=True):
+    """(N, 3, n_bits) float32: [operand bits][operator one-hot in first 2 slots][operand bits].
+
+    With strict=False, unseen operators ('*', '/') get an all-zero operator token
+    (used by the OOD probe).
+    """
     n = len(queries)
     x = np.zeros((n, 3, n_bits), dtype=np.float32)
     for i, query in enumerate(queries):
@@ -199,7 +203,7 @@ def encode_input_binary(queries, n_bits=8):
             x[i, 1, 0] = 1.0
         elif op == "-":
             x[i, 1, 1] = 1.0
-        else:
+        elif strict:
             raise ValueError(f"Binary encoding supports only + and -, got {op!r}")
         x[i, 2] = _to_bits(b, n_bits)
     return torch.from_numpy(x)

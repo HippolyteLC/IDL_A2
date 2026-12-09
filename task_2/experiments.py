@@ -8,12 +8,12 @@ from . import data
 from .models import Image2TextRNN, Text2ImageRNN, Text2TextRNN
 from .plotting import (
     plot_failure_bars_grid,
-    plot_failure_examples,
-    plot_ood_probe,
-    plot_pca_scatter,
+    plot_latent_scatter_combined,
+    plot_text2img_depth_comparison,
     plot_text2img_samples,
 )
 from .training import (
+    decode_logits,
     evaluate_seq2seq,
     evaluate_text2img,
     train_seq2seq,
@@ -279,24 +279,27 @@ def experiment_a(cfg, evals, split_cache, example_rows, mnist):
         )
 
     for modality in ("t2t_onehot", "img2t"):
-        rows = []
+        grouped = {}
         for row in example_rows:
-            if row["model"] != modality:
+            if row["model"] != modality or row["ok"]:
                 continue
             if not (row["split"].startswith(str(int(round(cfg.depth_sweep_split * 100)))) and row["depth"] == 1):
                 continue
-            if row["ok"]:
-                continue
-            rows.append((row["category"], [(row["query"], row["pred"], row["true"])]))
-        grouped = {}
-        for category, examples in rows:
-            grouped.setdefault(category, []).extend(examples)
-        figure_rows = [(c, exs) for c, exs in grouped.items() if exs]
-        if figure_rows:
-            plot_failure_examples(
-                figure_rows, cfg.results_dir / f"exp_a_failure_examples_{modality}.png",
-                title=f"Failure examples: {modality} ({_split_label(cfg.depth_sweep_split)}, depth 1)",
-            )
+            grouped.setdefault(row["category"], []).append(row)
+        if not grouped:
+            continue
+        lines = [
+            f"# Failure examples: {modality} ({_split_label(cfg.depth_sweep_split)}, depth 1)",
+            "",
+        ]
+        for category in sorted(grouped):
+            lines += [f"## {category}", "", "| query | pred | true |", "| --- | --- | --- |"]
+            for row in grouped[category][:cfg.failure_examples]:
+                lines.append(f"| `{row['query']}` | `{row['pred']}` | `{row['true']}` |")
+            lines.append("")
+        out = cfg.results_dir / f"exp_a_failure_examples_{modality}.md"
+        out.write_text("\n".join(lines))
+        print(f"Wrote {out}")
 
     _ood_probe(cfg, split_cache, mnist, device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
@@ -304,7 +307,7 @@ def experiment_a(cfg, evals, split_cache, example_rows, mnist):
 def _ood_probe(cfg, split_cache, mnist, device):
     queries, imgs, truths = data.make_ood_probe(cfg, mnist=mnist, n_per_op=8, seed=cfg.seed)
     rows = []
-    for modality in ("t2t_onehot", "img2t"):
+    for modality in TEXT_MODELS:
         key = _run_key(modality, cfg.depth_sweep_split, 1)
         ckpt = cfg.checkpoint_dir / f"{key}.pt"
         if not ckpt.exists():
@@ -315,8 +318,12 @@ def _ood_probe(cfg, split_cache, mnist, device):
         with torch.no_grad():
             if modality == "t2t_onehot":
                 x = data.encode_onehot(queries, cfg.max_query_length, strict=False)
+                logits = model(x.to(device))
                 preds = ["".join(data.VOCAB[i] for i in seq)
-                         for seq in torch.argmax(model(x.to(device)), dim=-1).cpu().numpy()]
+                         for seq in torch.argmax(logits, dim=-1).cpu().numpy()]
+            elif modality == "t2t_binary":
+                x = data.encode_input_binary(queries, cfg.n_bits, strict=False)
+                preds = decode_logits(model(x.to(device)), binary=True)
             else:
                 x = torch.from_numpy(imgs.astype(np.float32) / 255.0)
                 preds = ["".join(data.VOCAB[i] for i in seq)
@@ -325,11 +332,21 @@ def _ood_probe(cfg, split_cache, mnist, device):
             if len(rows) <= i:
                 rows.append((q, t, {}))
             rows[i][2][modality] = preds[i]
-    if rows:
-        plot_ood_probe(
-            rows, cfg.results_dir / "exp_a_ood_probe.png",
-            title="Out-of-distribution operator probe (* and / unseen in training)",
-        )
+    if not rows:
+        return
+    lines = [
+        "# Out-of-distribution operator probe (* and / unseen in training)",
+        "",
+        "| query | true | t2t_onehot | t2t_binary | img2t |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for q, t, preds in rows:
+        cells = [preds.get(m, "") for m in TEXT_MODELS]
+        lines.append("| `" + str(q).strip() + "` | `" + str(t).strip() + "` | "
+                     + " | ".join(f"`{c}`" for c in cells) + " |")
+    out = cfg.results_dir / "exp_a_ood_probe.md"
+    out.write_text("\n".join(lines) + "\n")
+    print(f"Wrote {out}")
 
 
 def experiment_b(cfg, device, split_cache):
@@ -353,18 +370,20 @@ def experiment_b(cfg, device, split_cache):
             samples, cfg.results_dir / f"exp_b_samples_d{depth}.png",
             title=f"Text2Image samples (depth {depth}, {_split_label(cfg.depth_sweep_split)})",
         )
-    rows = []
-    for i in range(len(idx)):
-        stacked = np.concatenate([samples_by_depth[d][i] for d in cfg.depths], axis=0)
-        rows.append((queries[i], answers[i], gt[i], stacked))
-    plot_text2img_samples(
+    rows = [
+        (queries[i], answers[i], gt[i], {d: samples_by_depth[d][i] for d in cfg.depths})
+        for i in range(len(idx))
+    ]
+    plot_text2img_depth_comparison(
         rows, cfg.results_dir / "exp_b_depth_comparison.png",
-        title=f"Text2Image across depths (each column stacks depths {', '.join(str(d) for d in cfg.depths)})",
+        title=f"Text2Image across depths ({_split_label(cfg.depth_sweep_split)})",
     )
 
 
 def experiment_c(cfg, device, split_cache):
-    """PCA of encoder top-layer hidden states for depths 1/2/4/8 on the same probe inputs."""
+    """PCA of encoder top-layer hidden states: all modalities and depths in one scatter."""
+    series = []
+    n_queries = 0
     for modality in ("t2t_onehot", "t2t_binary", "img2t"):
         if modality not in split_cache[cfg.depth_sweep_split]:
             continue
@@ -382,8 +401,11 @@ def experiment_c(cfg, device, split_cache):
             with torch.no_grad():
                 h_n = model.encode(pack["inputs"][idx].to(device))
             points[f"depth {depth}"] = h_n[-1].cpu().numpy()
-        plot_pca_scatter(
-            points, cfg.results_dir / f"exp_c_pca_{modality}.png",
-            title=f"Encoder latent space (PCA of top-layer h_n, {modality}): "
-                  f"{len(queries)} queries x {len(cfg.depths)} depths",
+        series.append((modality, points))
+        n_queries = len(queries)
+    if series:
+        plot_latent_scatter_combined(
+            series, cfg.results_dir / "exp_c_pca.png",
+            title=f"Encoder latent space (PCA of top-layer h_n): "
+                  f"{n_queries} queries x {len(cfg.depths)} depths x {len(series)} models",
         )
