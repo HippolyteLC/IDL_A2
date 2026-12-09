@@ -3,3 +3,4 @@ __pycache__/
 *.pdf
 task_1/data/
 task_1/runs/
+data/
