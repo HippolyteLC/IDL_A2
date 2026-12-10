@@ -70,7 +70,7 @@ def _example_texts(examples_df):
             chosen = failures.iloc[0] if len(failures) else rows.iloc[0]
             pred = str(chosen["pred"]).strip() or "\u2205"
             true = str(chosen["true"]).strip() or "\u2205"
-            out[category] = f"{str(chosen['query']).strip()} \u2192 {pred} (true {true})"
+            out[category] = f"{str(chosen['query']).strip()} = {pred}\n(true {true})"
             break
     return out
 
@@ -102,7 +102,8 @@ def _heatmap_figure(cats_df, example_texts, row_labels, row_slices, base_color, 
         ax.add_patch(plt.Rectangle((j - 0.5, example_row - 0.5), 1, 1, facecolor="white", edgecolor="#d9d9d9"))
         text = example_texts.get(category)
         if text:
-            ax.text(j, example_row, text, ha="center", va="center", fontsize=5, color="black")
+            ax.text(j, example_row, text, ha="center", va="center", fontsize=6.5,
+                    linespacing=1.3, color="black")
 
     ax.set_xticks(np.arange(len(categories)))
     ax.set_xticklabels(categories, rotation=45, ha="right", fontsize=8)
