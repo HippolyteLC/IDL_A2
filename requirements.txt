@@ -7,6 +7,7 @@ huggingface_hub
 opencv-python
 scipy
 scikit-learn
+pandas
 pytest
 
 # For GPU machines install the CUDA build of torch instead of the default wheel, e.g.:

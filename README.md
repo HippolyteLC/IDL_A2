@@ -97,3 +97,11 @@ python -m task_2.run_experiments --experiments c --skip-training --run-dir task_
 ```
 
 Useful flags: `--experiments a,b,c`, `--splits`, `--depths`, `--embedding`, `--feature-extr`, `--highest-integer`, `--epochs`, `--batch-size`, `--hidden-size`, `--seed`, `--skip-training`, `--run-dir`. Every invocation creates `task_2/runs/<timestamp>_<config-hash>/` with `config.json`, `checkpoints/` and `results/`; re-runs reuse existing checkpoints, so interrupted matrices resume where they stopped. The MNIST cache and dataset `.npz` live in `task_2/data/`.
+
+Additional report figures can be built post hoc from a run's CSVs alone (no checkpoints needed, works on copied remote results):
+
+```bash
+python -m task_2.make_figures task_2/runs/<run>
+```
+
+This writes `results/exp_a_failure_heatmap_{depths,splits}.{png,pdf}` (Okabe–Ito heatmaps of per-category seq accuracy with an example row) and `results/exp_d_depth_curves.{png,pdf}` (test seq accuracy vs depth per model + t2i test MSE, one curve per split).
