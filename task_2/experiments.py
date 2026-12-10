@@ -244,7 +244,7 @@ def experiment_a(cfg, evals, split_cache, example_rows, mnist):
     panels = []
     for modality in TEXT_MODELS:
         series = []
-        for train_frac in cfg.splits:
+        for train_frac in sorted(cfg.splits):  # display order: 25/75, 50/50, 10/90
             key = _run_key(modality, train_frac, 1)
             if key not in evals:
                 continue
