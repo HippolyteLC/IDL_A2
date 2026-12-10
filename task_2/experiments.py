@@ -175,7 +175,7 @@ def _write_csv(path, rows):
         writer.writerows(rows)
 
 
-def run(cfg, device, which=("a", "b", "c"), skip_training=False, raw=None, mnist=None):
+def run(cfg, device, which=("a", "b", "c"), skip_training=False, raw=None):
     """Run the train/eval matrix (splits x depths x models) and write metrics + figures."""
     if cfg.depth_sweep_split not in cfg.splits:
         print(f"depth_sweep_split {cfg.depth_sweep_split} not in splits; using {cfg.splits[-1]}")
@@ -228,9 +228,7 @@ def run(cfg, device, which=("a", "b", "c"), skip_training=False, raw=None, mnist
     _write_csv(cfg.results_dir / "failure_examples.csv", example_rows)
 
     if "a" in which:
-        if mnist is None:
-            mnist = data.load_mnist(cfg.data_dir)
-        experiment_a(cfg, evals, split_cache, example_rows, mnist)
+        experiment_a(cfg, evals, split_cache, example_rows)
     if "b" in which:
         experiment_b(cfg, device, split_cache)
     if "c" in which:
@@ -239,8 +237,8 @@ def run(cfg, device, which=("a", "b", "c"), skip_training=False, raw=None, mnist
     return metric_rows
 
 
-def experiment_a(cfg, evals, split_cache, example_rows, mnist):
-    """Failure-mode figures: category accuracy per split (depth 1) and per depth; examples; OOD probe."""
+def experiment_a(cfg, evals, split_cache, example_rows):
+    """Failure-mode figures: category accuracy per split (depth 1) and per depth; examples."""
     panels = []
     for modality in TEXT_MODELS:
         series = []
@@ -299,53 +297,6 @@ def experiment_a(cfg, evals, split_cache, example_rows, mnist):
         out = cfg.results_dir / f"exp_a_failure_examples_{modality}.md"
         out.write_text("\n".join(lines))
         print(f"Wrote {out}")
-
-    _ood_probe(cfg, split_cache, mnist, device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))
-
-
-def _ood_probe(cfg, split_cache, mnist, device):
-    queries, imgs, truths = data.make_ood_probe(cfg, mnist=mnist, n_per_op=8, seed=cfg.seed)
-    rows = []
-    for modality in TEXT_MODELS:
-        key = _run_key(modality, cfg.depth_sweep_split, 1)
-        ckpt = cfg.checkpoint_dir / f"{key}.pt"
-        if not ckpt.exists():
-            continue
-        model = _build_model(cfg, modality, 1).to(device)
-        model.load_state_dict(load_checkpoint(ckpt, map_location=device)["model"])
-        model.eval()
-        with torch.no_grad():
-            if modality == "t2t_onehot":
-                x = data.encode_onehot(queries, cfg.max_query_length, strict=False)
-                logits = model(x.to(device))
-                preds = ["".join(data.VOCAB[i] for i in seq)
-                         for seq in torch.argmax(logits, dim=-1).cpu().numpy()]
-            elif modality == "t2t_binary":
-                x = data.encode_input_binary(queries, cfg.n_bits, strict=False)
-                preds = decode_logits(model(x.to(device)), binary=True)
-            else:
-                x = torch.from_numpy(imgs.astype(np.float32) / 255.0)
-                preds = ["".join(data.VOCAB[i] for i in seq)
-                         for seq in torch.argmax(model(x.to(device)), dim=-1).cpu().numpy()]
-        for i, (q, t) in enumerate(zip(queries, truths)):
-            if len(rows) <= i:
-                rows.append((q, t, {}))
-            rows[i][2][modality] = preds[i]
-    if not rows:
-        return
-    lines = [
-        "# Out-of-distribution operator probe (* and / unseen in training)",
-        "",
-        "| query | true | t2t_onehot | t2t_binary | img2t |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    for q, t, preds in rows:
-        cells = [preds.get(m, "") for m in TEXT_MODELS]
-        lines.append("| `" + str(q).strip() + "` | `" + str(t).strip() + "` | "
-                     + " | ".join(f"`{c}`" for c in cells) + " |")
-    out = cfg.results_dir / "exp_a_ood_probe.md"
-    out.write_text("\n".join(lines) + "\n")
-    print(f"Wrote {out}")
 
 
 def experiment_b(cfg, device, split_cache):

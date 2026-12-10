@@ -14,6 +14,7 @@ QUERY_LEN = 5
 ANSWER_LEN = 3
 SIGN_CLASSES = 2
 BYTE_CLASSES = 256
+OPERATORS = ("+", "-")
 MNIST_REPO = "ylecun/mnist"
 
 CATEGORY_ORDER = [
@@ -155,20 +156,15 @@ def create_data(highest_integer, operands=("+", "-"), mnist=None, seed=42, data_
     return data
 
 
-def encode_onehot(texts, max_len, strict=True):
-    """(N, max_len, len(VOCAB)) float32 one-hot over VOCAB.
-
-    With strict=False, characters outside VOCAB (e.g. the unseen operators '*' and '/'
-    in the OOD probe) are encoded as all-zero vectors.
-    """
+def encode_onehot(texts, max_len):
+    """(N, max_len, len(VOCAB)) float32 one-hot over VOCAB."""
     n = len(texts)
     one_hot = np.zeros((n, max_len, len(VOCAB)), dtype=np.float32)
     for i, text in enumerate(texts):
         for j, char in enumerate(text[:max_len]):
-            if char in CHAR_MAP:
-                one_hot[i, j, CHAR_MAP[char]] = 1.0
-            elif strict:
+            if char not in CHAR_MAP:
                 raise ValueError(f"Character {char!r} is not in the vocabulary")
+            one_hot[i, j, CHAR_MAP[char]] = 1.0
     return torch.from_numpy(one_hot)
 
 
@@ -188,24 +184,27 @@ def _to_bits(value, n_bits):
     return [float((value >> (n_bits - 1 - k)) & 1) for k in range(n_bits)]
 
 
-def encode_input_binary(queries, n_bits=8, strict=True):
-    """(N, 3, n_bits) float32: [operand bits][operator one-hot in first 2 slots][operand bits].
+def encode_input_binary(queries, n_bits=8):
+    """(N, 3, n_bits) float32 with an MSB type flag per token.
 
-    With strict=False, unseen operators ('*', '/') get an all-zero operator token
-    (used by the OOD probe).
+    Token layout: [0 + 7-bit operand][1 + 2-bit operator code][0 + 7-bit operand].
+    Operands are encoded with n_bits - 1 bits and must stay below 2**(n_bits - 1)
+    so the MSB can act as a type flag: 0 = integer token, 1 = operator token.
+    This keeps operator codes disjoint from every operand bitstring; only the
+    trained operators '+' (code 0) and '-' (code 1) are supported.
     """
     n = len(queries)
+    max_operand = 2 ** (n_bits - 1)
     x = np.zeros((n, 3, n_bits), dtype=np.float32)
     for i, query in enumerate(queries):
         a, op, b = parse_query(query)
-        x[i, 0] = _to_bits(a, n_bits)
-        if op == "+":
-            x[i, 1, 0] = 1.0
-        elif op == "-":
-            x[i, 1, 1] = 1.0
-        elif strict:
+        if op not in OPERATORS:
             raise ValueError(f"Binary encoding supports only + and -, got {op!r}")
-        x[i, 2] = _to_bits(b, n_bits)
+        if not (0 <= a < max_operand and 0 <= b < max_operand):
+            raise ValueError(f"Operands must be in [0, {max_operand - 1}], got {a} and {b}")
+        x[i, 0] = [0.0] + _to_bits(a, n_bits - 1)
+        x[i, 1] = [1.0] + _to_bits(OPERATORS.index(op), n_bits - 1)
+        x[i, 2] = [0.0] + _to_bits(b, n_bits - 1)
     return torch.from_numpy(x)
 
 
@@ -309,32 +308,6 @@ def get_split(cfg, train_frac, modalities=MODALITIES, raw=None):
         }
         for modality in modalities
     }
-
-
-def make_ood_probe(cfg, mnist=None, n_per_op=8, seed=42):
-    """Unseen '*' and '/' queries (never in training data) with rendered images and true values."""
-    if mnist is None:
-        mnist = load_mnist(cfg.data_dir)
-    mapping = build_glyph_mapping(mnist[0], mnist[1], np.random.default_rng(seed))
-    rng = np.random.default_rng(seed + 2)
-    hi = cfg.highest_integer
-
-    queries, imgs, truths = [], [], []
-    for op in ("*", "/"):
-        pairs = []
-        for i in range(hi + 1):
-            for j in range(1, hi + 1):
-                value = compute_result(i, op, j)
-                if value <= 198 and (op != "/" or i % j == 0):
-                    pairs.append((i, j, value))
-        chosen = rng.choice(len(pairs), size=min(n_per_op, len(pairs)), replace=False)
-        for k in chosen:
-            i, j, value = pairs[k]
-            query = to_padded_chars(f"{i}{op}{j}", max_len=cfg.max_query_length, pad_right=True)
-            queries.append(query)
-            imgs.append(_render(query, mapping, rng))
-            truths.append(str(value))
-    return queries, np.stack(imgs), truths
 
 
 def probe_inputs(cfg, split_pack, n, seed=42):

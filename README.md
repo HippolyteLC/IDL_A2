@@ -66,21 +66,21 @@ Refactoring of `task_2/A2_RNNs.ipynb` into a package that trains seq2seq RNNs on
 | Module | Purpose |
 | --- | --- |
 | `task_2/config.py` | `Config` dataclass (+ `apply_quick()` prototyping mode): `highest_integer`, `operands`, `embedding` (onehot/binary/both), `hidden_size`, `depths`, `splits`, epochs/batch/lr, figure sizes |
-| `task_2/data.py` | MNIST via Hugging Face `ylecun/mnist` (cached `.npz`), glyph rendering of queries/answers (cv2 + scipy rotate, `*`/`/` glyphs for the OOD probe), one-hot and binary encoders, category annotations (carries, borrows, cross-zero, result buckets), seeded splits and loaders |
+| `task_2/data.py` | MNIST via Hugging Face `ylecun/mnist` (cached `.npz`), glyph rendering of queries/answers (cv2 + scipy rotate), one-hot and binary encoders (binary tokens carry an MSB type flag: 0 = integer, 1 = operator code, so operator codes never collide with operand bitstrings), category annotations (carries, borrows, cross-zero, result buckets), seeded splits and loaders |
 | `task_2/models.py` | `Text2TextRNN`, `Image2TextRNN` (linear/cnn feature extractor), `Text2ImageRNN`; LSTM encoder + decoding LSTM with per-step heads. Binary answers use mixed heads `(2, 256)` (sign class + magnitude byte); a `encode()` hook returns per-layer encoder states for experiment c |
 | `task_2/training.py` | Shared train/eval loops for all text-headed models plus the BCE pixel loss for text2img; per-epoch eval and checkpointing |
-| `task_2/plotting.py` | Loss/accuracy curves, failure-category bars, failure examples, text2img samples, PCA latent scatters, OOD probe table |
+| `task_2/plotting.py` | Loss/accuracy curves, failure-category bars, failure examples, text2img samples, PCA latent scatters |
 | `task_2/experiments.py` | Runs the full matrix (3 splits x 4 depths x 4 modalities = 48 runs) and writes `metrics.csv`/`failure_*.csv` plus the experiment figures below |
 | `task_2/run_experiments.py` | CLI entry point |
 | `task_2/tests/test_task2_smoke.py` | Fast smoke tests (shapes, encodings, 1-epoch trainings, end-to-end run on synthetic MNIST) |
 
 ### Experiments (run in this order)
 
-1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits, then reports per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split, values annotated so 0-accuracy bars stay visible), decoded failure examples as markdown tables, and an OOD probe on `*` / `/` queries that never appear in training — evaluated with all three text models (t2t one-hot, t2t binary, img2t) and written as a markdown table.
+1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits, then reports per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split, values annotated so 0-accuracy bars stay visible) and decoded failure examples as markdown tables.
 2. **b — Text2Image** — one combined figure with 3 examples: the target answer image in the left column and one generated column per depth.
 3. **c — Depth & latent space** — one combined PCA scatter of encoder latents (25 fixed test queries x 4 depths x 3 input modalities = 300 points on shared axes; color families green/blue/red per modality, dark→light with increasing depth), plus depth comparisons for experiments a/b.
 
-Outputs (per run directory): `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses), `failure_categories.csv`, `failure_examples.csv`, `exp_a_ood_probe.md`, `exp_a_failure_examples_*.md`, `config.json`, and the `exp_*` figures. The markdown tables are meant for direct inclusion in a report; the CSVs remain the machine-readable source.
+Outputs (per run directory): `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses), `failure_categories.csv`, `failure_examples.csv`, `exp_a_failure_examples_*.md`, `config.json`, and the `exp_*` figures. The markdown tables are meant for direct inclusion in a report; the CSVs remain the machine-readable source.
 
 ## Task 2 usage
 
