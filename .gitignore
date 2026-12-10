@@ -3,7 +3,7 @@ task_2/tests/
 __pycache__/
 *.pdf
 task_1/data/
-task_1/runs/
+# task_1/runs/
 task_2/data/
 #task_2/runs/
 data/
