@@ -105,3 +105,7 @@ python -m task_2.make_figures task_2/runs/<run>
 ```
 
 This writes `results/exp_a_failure_heatmap_{depths,splits}.{png,pdf}` (Okabe–Ito heatmaps of per-category seq accuracy with an example row) and `results/exp_d_depth_curves.{png,pdf}` (test seq accuracy vs depth per model + t2i test MSE, one curve per split).
+
+
+NOTE: task 2 experiment results are in /20261209_174007_005ad0
+NOTE: task 1 experiment results are in /20261209_154648_e5d89c
