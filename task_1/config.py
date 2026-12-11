@@ -12,7 +12,6 @@ class Config:
     npy_path: str = "face_dataset_64x64.npy"
     max_samples: int | None = None
     val_fraction: float = 0.1
-    force_grayscale: bool = False
     data_cache_dir: Path = TASK_DIR / "data"
 
     cae_latent_dim: int = 512
@@ -31,10 +30,6 @@ class Config:
     checkpoint_dir: Path = TASK_DIR / "checkpoints"
     results_dir: Path = TASK_DIR / "results"
     sample_grid_n: int = 3
-
-    @property
-    def in_channels(self):
-        return 1 if self.force_grayscale else 3
 
     def apply_quick(self):
         self.epochs = 2

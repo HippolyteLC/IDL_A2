@@ -16,7 +16,6 @@ def parse_args(argv=None):
     parser.add_argument("--quick", action="store_true", help="tiny subset + few epochs for prototyping")
     parser.add_argument("--source", choices=["hf", "npy", "synthetic"], default=None)
     parser.add_argument("--dataset", default=None, help="Hugging Face dataset id, e.g. cifar10")
-    parser.add_argument("--force-grayscale", action="store_true")
     parser.add_argument("--npy-path", default=None)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--epochs", type=int, default=None)
@@ -44,8 +43,6 @@ def apply_overrides(cfg, args):
         "sample_every": args.sample_every,
         "seed": args.seed,
     }
-    if args.force_grayscale:
-        cfg.force_grayscale = True
     if args.compile:
         cfg.compile = True
     for key, value in overrides.items():

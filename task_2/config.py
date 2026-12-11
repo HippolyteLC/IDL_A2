@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from .utils import TASK_DIR
@@ -11,7 +11,6 @@ class Config:
     embedding: str = "both"  # "onehot" | "binary" | "both" (text2text variants; img2text always one-hot)
     n_bits: int = 8
     hidden_size: int = 256
-    lstm_depth: int = 1
     feature_extr: str = "linear"  # img2text feature extractor: "linear" | "cnn"
     epochs: int = 10
     batch_size: int = 0  # 0 = auto (512 on cuda, 128 on cpu)
@@ -32,16 +31,11 @@ class Config:
         self.epochs = 2
         self.hidden_size = 128
         self.pca_inputs = 12
-        self.text2img_samples = 5
         self.failure_examples = 2
 
     @property
     def max_query_length(self):
         return len(str(self.highest_integer)) * 2 + 1
-
-    @property
-    def max_answer_length(self):
-        return 3
 
     def resolved_batch_size(self, device):
         if self.batch_size:

@@ -12,7 +12,6 @@ from .plotting import (
     plot_text2img_depth_comparison,
 )
 from .training import (
-    decode_logits,
     evaluate_seq2seq,
     evaluate_text2img,
     train_seq2seq,

@@ -1,6 +1,5 @@
 import torch
 
-from .config import Config
 from .models import CAE, Discriminator, Generator, VAE
 from .plotting import grid_plot, plot_image_rows, plot_training_curves
 from .training import train_cae, train_gan, train_vae
@@ -10,12 +9,12 @@ from .utils import load_checkpoint
 def build_models(cfg, device):
     """Build the CAE, VAE and GAN architectures on device."""
     return {
-        "cae": CAE(in_channels=cfg.in_channels, latent_dim=cfg.cae_latent_dim, filters=cfg.num_filters).to(device),
-        "vae": VAE(in_channels=cfg.in_channels, latent_dim=cfg.vae_latent_dim).to(device),
+        "cae": CAE(in_channels=3, latent_dim=cfg.cae_latent_dim, filters=cfg.num_filters).to(device),
+        "vae": VAE(in_channels=3, latent_dim=cfg.vae_latent_dim).to(device),
         "gan_generator": Generator(
-            latent_dim=cfg.gan_latent_dim, out_channels=cfg.in_channels, filters=cfg.num_filters
+            latent_dim=cfg.gan_latent_dim, out_channels=3, filters=cfg.num_filters
         ).to(device),
-        "gan_discriminator": Discriminator(in_channels=cfg.in_channels, filters=cfg.num_filters).to(device),
+        "gan_discriminator": Discriminator(in_channels=3, filters=cfg.num_filters).to(device),
     }
 
 

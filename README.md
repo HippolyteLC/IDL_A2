@@ -95,7 +95,6 @@ python -m task_1.run_experiments --skip-training --run-dir task_1/runs/<run> # r
 | `hf_dataset` | `--dataset` | `bitmind/ffhq-256` | HF dataset to stream. |
 | `max_samples` | `--max-samples` | none | Subset size; fetches a single parquet shard instead of the full split. |
 | `val_fraction` | – | 0.1 | Validation split of the training data. |
-| `force_grayscale` | `--force-grayscale` | off | Convert images to 1 channel. |
 | `cae/vae/gan_latent_dim` | – | 512 / 64 / 256 | Bottleneck width per model. |
 | `num_filters` | – | 128 | Convolutional width throughout. |
 | `epochs` | `--epochs` | 20 | Training epochs (shared by all three models). |
@@ -149,7 +148,6 @@ python -m task_2.make_figures task_2/runs/<run>               # report figures f
 | `embedding` | `--embedding` | `both` | Which text→text input encodings to train (`onehot`/`binary`/`both`); img2t/t2i always use one-hot characters. |
 | `n_bits` | – | 8 | Bits per binary token. |
 | `hidden_size` | `--hidden-size` | 256 (128 quick) | Hidden width of every LSTM (encoder, decoder, t2i decoder). |
-| `lstm_depth` | – | 1 | Unused legacy field; the swept depth comes from `depths`. |
 | `feature_extr` | `--feature-extr` | `linear` | img2t per-frame feature extractor (`linear` MLP or `cnn`). |
 | `epochs` | `--epochs` | 10 (2 quick) | Epochs per model. |
 | `batch_size` | `--batch-size` | auto | `0` = 512 on CUDA, 128 on CPU. |

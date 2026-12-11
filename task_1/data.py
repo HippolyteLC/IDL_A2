@@ -4,8 +4,6 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-from .config import Config
-
 IMAGE_SIZE = 64
 SYNTHETIC_SAMPLES = 128
 HF_SPLIT = "train"
@@ -23,7 +21,7 @@ def _to_tensor(X, scale=False):
 
 
 def _synthetic_array(cfg):
-    channels = 1 if cfg.force_grayscale else 3
+    channels = 3
     return np.random.randint(
         0, 256, (SYNTHETIC_SAMPLES, IMAGE_SIZE, IMAGE_SIZE, channels), dtype=np.uint8
     )
@@ -40,11 +38,10 @@ def _cached_array(path, produce):
 
 
 def _hf_cache_path(cfg):
-    """Cache file for the processed uint8 images (keyed by dataset, grayscale, subset size)."""
+    """Cache file for the processed uint8 images (keyed by dataset, subset size)."""
     name = cfg.hf_dataset.replace("/", "_")
-    gray = "_gray" if cfg.force_grayscale else ""
     subset = "" if cfg.max_samples is None else f"_{cfg.max_samples}"
-    return cfg.data_cache_dir / f"{name}_{HF_SPLIT}_{IMAGE_SIZE}{gray}{subset}.npy"
+    return cfg.data_cache_dir / f"{name}_{HF_SPLIT}_{IMAGE_SIZE}{subset}.npy"
 
 
 def _load_hf_subset(cfg):
@@ -92,14 +89,13 @@ def load_hf_images(cfg):
         column = _image_column(ds, cfg.hf_dataset)
         if cfg.max_samples is not None:
             ds = ds.shuffle(seed=cfg.seed).select(range(min(cfg.max_samples, len(ds))))
-        mode = "L" if cfg.force_grayscale else "RGB"
         size = (IMAGE_SIZE, IMAGE_SIZE)
         images = []
         for example in ds:
             img = example[column]
             if not isinstance(img, Image.Image):
                 img = Image.fromarray(img)
-            img = ImageOps.fit(img.convert(mode), size, Image.Resampling.LANCZOS)
+            img = ImageOps.fit(img.convert("RGB"), size, Image.Resampling.LANCZOS)
             images.append(np.asarray(img, dtype=np.uint8))
         return np.stack(images)
 
@@ -116,8 +112,6 @@ def load_raw(cfg):
         else:
             print(f"Dataset {cfg.npy_path} not found. Using synthetic random dataset for demonstration.")
             X = _synthetic_array(cfg)
-        if cfg.force_grayscale and X.ndim == 4 and X.shape[-1] == 3:
-            X = X.mean(axis=-1, keepdims=True).astype(np.uint8)
         return X
     return _synthetic_array(cfg)
 
