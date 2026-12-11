@@ -59,7 +59,7 @@ python3.11 -m venv .venv
 
 Every invocation creates `task_<n>/runs/<timestamp>_<config-hash>/` containing `config.json` (full resolved hyperparameters *plus* the `git_rev`, device, Python and torch versions that produced the run), `checkpoints/` and `results/`. `--run-dir <path>` re-attaches to an existing folder and reuses its checkpoints (interrupted matrices resume where they stopped); the stored `config.json` is a record, not an input — pass the same flags as the original run.
 
-Used results folders (everything else in `runs/` is an earlier iteration kept for history; pre-`fa7d659` runs may also contain artifacts of since-removed experiments such as `exp_a_ood_probe.*` or per-depth `exp_b/exp_c` variants):
+Used results folders (everything else in `runs/` is an earlier iteration kept for history; older runs may also contain artifacts of since-removed experiments such as `exp_a_ood_probe.*` or per-depth `exp_b/exp_c` variants):
 
 | Run folder | Task | Contents |
 | --- | --- | --- |
@@ -164,13 +164,13 @@ python -m task_2.make_figures task_2/runs/<run>               # report figures f
 
 ## Binary encoding versions — runs are not 1-to-1 comparable
 
-The binary operator encoding changed in commit `fa7d659` (2026-12-10). Before it, operator tokens used the low two bits (`+` → `00000000`, `-` → `00000001`), which collide with the operand bitstrings of 1–3. Since it, every token carries the MSB type flag described above; **operand tokens are unchanged** (operands ≤ 99 always had a zero MSB), so only `t2t_binary` is affected.
+The binary operator encoding changed on 2026-12-10. Before the change, operator tokens used the low two bits (`+` → `00000000`, `-` → `00000001`), which collide with the operand bitstrings of 1–3. Since then, every token carries the MSB type flag described above; **operand tokens are unchanged** (operands ≤ 99 always had a zero MSB), so only `t2t_binary` is affected.
 
 Consequences:
 
-- `t2t_binary` checkpoints/metrics from before `fa7d659` might **not be interchangeable or comparable** with those from after: a model trained on one encoding misreads the operator tokens of the other, and mixing checkpoints across the boundary corrupts results. All other modalities are unaffected.
-- Every run's `config.json` records `runtime.git_rev`, so any run can be attributed to a code state: `task_2/runs/20261209_174007_005ad0` (the used results) was produced at `88b5421`, i.e. the old encoding; however, the t2t binary .pt models were deleted and retrained. The used experimental results use the correct version.
-- When retraining or re-evaluating an old-encoding run with current code, expect `t2t_binary` numbers to differ; check out the recorded revision to reproduce the legacy values exactly.
+- `t2t_binary` checkpoints/metrics from before the change might **not be interchangeable or comparable** with later ones: a model trained on one encoding misreads the operator tokens of the other, and mixing checkpoints across the boundary corrupts results. All other modalities are unaffected.
+- Every run's `config.json` records `runtime.git_rev`, so any run can be attributed to a code state. The used-results folder `task_2/runs/20261209_174007_005ad0` was initially trained with the old encoding; however, the t2t binary .pt models were deleted and retrained. The used experimental results use the correct version.
+- When retraining or re-evaluating an old-encoding run with current code, expect `t2t_binary` numbers to differ.
 
 ## Reproducing the used results
 
