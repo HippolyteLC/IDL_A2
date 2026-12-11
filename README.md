@@ -1,111 +1,204 @@
 # IDL_A2
 
-Introduction to Deep Learning, Assignment 2. Task 1 (generative models) lives in [`task_1/`](task_1/) and task 2 (RNN arithmetic) in [`task_2/`](task_2/); the original notebooks are kept as reference and are not executed directly.
+Introduction to Deep Learning, Assignment 2. Two independent tasks, both refactored code from the original notebooks (kept as reference, not used):
 
-## Task 1 codebase
+- **Task 1** ([`task_1/`](task_1/)): generative models — Convolutional Autoencoder (CAE), Variational Autoencoder (VAE) and GAN — on 64x64 images, plus latent-space experiments.
+- **Task 2** ([`task_2/`](task_2/)): seq2seq RNNs on arithmetic — text-to-text (one-hot and binary encodings), image-to-text (MNIST-digit-rendered queries) and text-to-image (rendered answers).
 
-Refactoring of the notebook into a small Python package that trains three generative models — a Convolutional Autoencoder (CAE), a Variational Autoencoder (VAE) and a GAN — on an image dataset (64x64) and runs latent-space experiments.
+## Installation
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+`requirements.txt` installs the default (CPU) torch wheel. For GPU machines install the CUDA build instead, e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu121` (see the comment in `requirements.txt`). Device is auto-detected, so the same commands run locally (CPU) and on a GPU machine.
+
+
+## Repository layout
+
+```
+.
+├── README.md                        # this file
+├── requirements.txt                 # pinned dependency list + torch wheel notes
+├── .gitignore
+├── task_1/
+│   ├── A2_GenerativeModels.ipynb    # original notebook (reference only)
+│   ├── __init__.py
+│   ├── config.py                    # Config dataclass (+ apply_quick prototyping mode)
+│   ├── data.py                      # HF/npy/synthetic loaders, 64x64 resize, caching
+│   ├── models.py                    # ConvEncoder/ConvDecoder, CAE, VAE, Generator, Discriminator
+│   ├── training.py                  # train loops (CAE+VAE share one), checkpoint saving
+│   ├── plotting.py                  # image grids, comparison/interpolation rows, loss curves
+│   ├── experiments.py               # the three experiments below
+│   ├── run_experiments.py           # CLI entry point
+│   ├── runs.py                      # run-dir creation/attachment, config.json, config hash
+│   ├── utils.py                     # seed, device, fast-GPU setup, checkpoint I/O
+│   ├── checkpoints/                 # cae/vae/gan.pt from an earlier top-level-style run
+│   ├── results/                     # figures from that run (+ legacy_1/ = first notebook-era outputs)
+│   └── runs/                        # one folder per invocation (see "Run directories")
+└── task_2/
+    ├── A2_RNNs.ipynb                # original notebook (reference only)
+    ├── __init__.py
+    ├── config.py                    # Config dataclass (+ apply_quick prototyping mode)
+    ├── data.py                      # sample generation, MNIST glyph rendering, encoders, splits
+    ├── models.py                    # Text2TextRNN, Image2TextRNN, Text2ImageRNN
+    ├── training.py                  # train/eval loops, per-epoch checkpointing
+    ├── plotting.py                  # curves, bars, heatmaps, samples, PCA scatters
+    ├── experiments.py               # experiments a/b/c over the full model matrix
+    ├── make_figures.py              # post-hoc report figures from a run's CSVs (no checkpoints)
+    ├── run_experiments.py           # CLI entry point
+    ├── runs.py                      # run-dir creation/attachment, config.json, config hash
+    ├── utils.py                     # seed, device, fast-GPU setup, checkpoint I/O
+    └── runs/                        # one folder per invocation (see "Run directories")
+```
+
+### Run directories
+
+Every invocation creates `task_<n>/runs/<timestamp>_<config-hash>/` containing `config.json` (full resolved hyperparameters *plus* the `git_rev`, device, Python and torch versions that produced the run), `checkpoints/` and `results/`. `--run-dir <path>` re-attaches to an existing folder and reuses its checkpoints (interrupted matrices resume where they stopped); the stored `config.json` is a record, not an input — pass the same flags as the original run.
+
+Used results folders (everything else in `runs/` is an earlier iteration kept for history; pre-`fa7d659` runs may also contain artifacts of since-removed experiments such as `exp_a_ood_probe.*` or per-depth `exp_b/exp_c` variants):
+
+| Run folder | Task | Contents |
+| --- | --- | --- |
+| `task_2/runs/20261209_174007_005ad0` | 2 | **used results**: full 48-model matrix (highest_integer=99, epochs=50, hidden_size=256, both embeddings, CUDA); all 48 checkpoints + results committed. Full factorial was initially trained with the previous binary encoding (see below); however, reran all experiments specifically with the t2t binary model (deleted previous .pt files). |
+| `task_1/runs/20261209_154648_e5d89c` | 1 | **used results**: full FFHQ-256 run (epochs=50, batch 64, `torch.compile`, CUDA); checkpoints + results committed. |
+
+## Task 1 — generative models
+
+Trains CAE, VAE and GAN on 64x64 images and runs latent-space experiments.
 
 | Module | Purpose |
 | --- | --- |
-| `task_1/config.py` | All hyperparameters and data settings in one `Config` dataclass (+ `apply_quick()` prototyping mode). CAE/VAE/GAN share `epochs`, `batch_size` and `lr`; only the GAN has its own `gan_lr` (DCGAN convention). |
-| `task_1/data.py` | Data loading: generic Hugging Face `datasets` loader (auto image-column detect, resize/center-crop to 64x64, `[0,1]` / `[-1,1]` scaling, train/val split), FFHQ `.npy` fallback, synthetic-noise fallback. Default dataset: `bitmind/ffhq-256`; subset runs (`--max-samples`) fetch a single parquet shard via `hf_hub_download` instead of the whole split. The processed uint8 images are cached as `.npy` in `task_1/data/` keyed by dataset/grayscale/subset size, so later runs skip download+resize entirely |
-| `task_1/models.py` | Model definitions copied from the notebook: `ConvEncoder`, `ConvDecoder`, `CAE`, `VAE` (+ loss), `Generator`, `Discriminator` |
-| `task_1/training.py` | Training loops returning per-epoch loss histories; checkpoint saving. CAE and VAE share one `_train_autoencoder` loop (per-model loss function) |
-| `task_1/plotting.py` | Image grids, comparison rows, interpolation rows, loss-curve plots |
-| `task_1/experiments.py` | The three experiments (below) |
-| `task_1/run_experiments.py` | CLI entry point |
-| `task_1/tests/test_smoke.py` | Fast smoke tests (shapes, losses, 1-epoch training, plot outputs) |
+| `config.py` | All hyperparameters and data settings in one `Config` dataclass (+ `apply_quick()`). CAE/VAE/GAN share `epochs`, `batch_size` and `lr`; only the GAN has its own `gan_lr` (DCGAN convention). |
+| `data.py` | Generic Hugging Face `datasets` loader (auto image-column detect, resize/center-crop to 64x64, `[0,1]`/`[-1,1]` scaling, train/val split), FFHQ `.npy` fallback, synthetic-noise fallback. Default dataset `bitmind/ffhq-256`; subset runs (`--max-samples`) fetch a single parquet shard via `hf_hub_download`. Processed uint8 images cached as `.npy` in `task_1/data/`. |
+| `models.py` | `ConvEncoder`, `ConvDecoder`, `CAE`, `VAE` (+ loss), `Generator`, `Discriminator`. |
+| `training.py` | Per-epoch loss histories; checkpoint saving. CAE and VAE share one `_train_autoencoder` loop. |
+| `plotting.py` | Image grids, comparison rows, interpolation rows, loss curves. |
+| `experiments.py` | The three experiments. |
+| `run_experiments.py` | CLI entry point. |
+| `runs.py` / `utils.py` | Run-directory handling / seeding, device, checkpoint I/O. |
 
-### Experiments (run in this order)
-
-1. **Training stability** — trains all three models, recording CAE/VAE train+validation loss and GAN discriminator/generator loss per epoch. Produces `results/training_curves.png` and per-epoch sample grids (`results/{cae,vae,gan}_samples_eXXX.png`); GAN samples come from a fixed noise batch so they are comparable across epochs.
-2. **Random latent comparison** — decodes randomly sampled latent vectors with each model (CAE latents sampled uniform in [0,1] since its encoder is sigmoid-bounded; VAE/GAN sample `z ~ N(0, I)`), alongside true reconstructions of real images. Produces `results/reconstructions.png` and `results/random_latent_decodes.png`.
-3. **Latent interpolation** — for each model, decodes two random latents and the linear interpolations between them (endpoints + 4 midpoints). Produces `results/interpolation_{cae,vae,gan}.png`.
-
-Model checkpoints are written to the active run directory (see "Run directories" below).
-
-## Usage
+**Experiments (in order):** 1) training stability — loss curves + per-epoch sample grids (GAN from a fixed noise batch); 2) random latent comparison vs. true reconstructions; 3) latent interpolation (endpoints + 4 midpoints).
 
 ```bash
-# quick prototype run (tiny subset, 2 epochs, synthetic data)
-python -m task_1.run_experiments --quick --source synthetic
-
-# quick prototype run on the real dataset (downloads one ~475MB parquet shard, then cached)
-python -m task_1.run_experiments --quick --source hf
-
-# full run on a GPU machine; torch.compile gives the biggest speedup for these
-# small models (AMP was removed: it added cast overhead without measurable gain)
-# NOTE: the full split is ~7.6GB (16 shards) - intended for the GPU box
-python -m task_1.run_experiments --source hf --compile
-
-# re-run experiments 2-3 from a previous run's checkpoints
-python -m task_1.run_experiments --skip-training --run-dir task_1/runs/<run>
+python -m task_1.run_experiments --quick --source synthetic   # tiny prototype
+python -m task_1.run_experiments --source hf --compile        # full run (GPU; ~7.6GB split)
+python -m task_1.run_experiments --skip-training --run-dir task_1/runs/<run> # rerun experiment without training from specified dir
 ```
 
-Useful flags: `--epochs`, `--batch-size`, `--sample-every`, `--max-samples`, `--source`, `--dataset`, `--npy-path`, `--force-grayscale`, `--seed`.
+### Task 1 hyperparameters
 
-GPU performance notes: `--compile` wraps the models in `torch.compile`; cudnn.benchmark and TF32 are enabled automatically on CUDA. The VAE benefits most from the shared `batch_size=64` (tiny batches leave the GPU idle between kernel launches).
+| Parameter | Flag | Default | Meaning |
+| --- | --- | --- | --- |
+| `data_source` | `--source` | `hf` | `hf` / `npy` / `synthetic` image source. |
+| `hf_dataset` | `--dataset` | `bitmind/ffhq-256` | HF dataset to stream. |
+| `max_samples` | `--max-samples` | none | Subset size; fetches a single parquet shard instead of the full split. |
+| `val_fraction` | – | 0.1 | Validation split of the training data. |
+| `force_grayscale` | `--force-grayscale` | off | Convert images to 1 channel. |
+| `cae/vae/gan_latent_dim` | – | 512 / 64 / 256 | Bottleneck width per model. |
+| `num_filters` | – | 128 | Convolutional width throughout. |
+| `epochs` | `--epochs` | 20 | Training epochs (shared by all three models). |
+| `batch_size` | `--batch-size` | 64 | Shared batch size. |
+| `lr` | – | 1e-3 | Adam learning rate for CAE/VAE. |
+| `gan_lr` | – | 2e-4 | DCGAN learning rate for the GAN. |
+| `sample_every` | `--sample-every` | 5 | Epochs between sample grids. |
+| `compile` | `--compile` | off | Wrap models in `torch.compile` (biggest win on GPU). |
+| `seed` | `--seed` | 42 | Master seed (split, init, latent draws, GAN noise). |
 
-Outputs and caches: every invocation creates a run directory `task_1/runs/<timestamp>_<config-hash>/` containing `config.json` (the full resolved hyperparameters plus runtime info), `checkpoints/` and `results/`. `--run-dir <path>` reuses an existing run's checkpoints/results — pass the same data/HP flags as the original run (the `config.json` there is a record, not an input). The dataset cache lives in `task_1/data/` (processed images plus the HF download cache); delete it to force a fresh download/resize.
+## Task 2 — RNN arithmetic
 
-Dependencies are listed in `requirements.txt`; install CPU torch with `pip install torch --index-url https://download.pytorch.org/whl/cpu` (see comment there for the CUDA build used on GPU machines). Device is auto-detected, so the same commands run locally (CPU) and on a GPU machine.
+With defaults, every `(i, op, j)` pair with `i, j ≤ 99` occurs exactly once (20,000 queries; `--quick` uses `highest_integer=9` → 200), so the random splits test compositional generalization. Queries are 5 characters (`"12+34"`, space-padded); answers are 3 characters (sign + 2 digits, e.g. `" 42"`, `"-07"`).
+
+| Module | Purpose |
+| --- | --- |
+| `config.py` | `Config` dataclass (+ `apply_quick()`): data size, encodings, model/training settings, figure sizes. |
+| `data.py` | Sample generation; MNIST via HF `ylecun/mnist` (cached `.npz`); glyph rendering of queries/answers (digits as MNIST samples, operator glyphs drawn+rotated); one-hot and binary encoders (see below); category annotations (carries, borrows, cross-zero, result buckets); seeded splits and loaders. |
+| `models.py` | `Text2TextRNN`, `Image2TextRNN` (linear/cnn feature extractor), `Text2ImageRNN`; LSTM encoder, top-layer final state as context, decoding LSTM with per-step heads. Binary answers use mixed heads `(2, 256)` (sign class + magnitude byte); `encode()` returns per-layer encoder states for experiment c. |
+| `training.py` | Shared train/eval loops for text-headed models plus BCE pixel loss for text2img; per-epoch eval and checkpointing. |
+| `plotting.py` | Loss/accuracy curves, failure-category bars, failure examples, text2img samples, PCA latent scatters. |
+| `experiments.py` | Runs the full matrix (3 splits x 4 depths x 4 modalities = 48 runs) and writes `metrics.csv`/`failure_*.csv` plus the experiment figures. |
+| `make_figures.py` | Post-hoc report figures from a run's CSVs alone (no checkpoints needed; works on copied remote results). |
+| `run_experiments.py` | CLI entry point. |
+| `runs.py` / `utils.py` | Run-directory handling / seeding, device, checkpoint I/O. |
+
+**Encodings.** One-hot: each of the 5 query characters is a 13-dim vector over `"0123456789+- "`. Binary: each character becomes a token of `n_bits=8` bits with an MSB type flag — `0xxxxxxx` = integer operand (7-bit magnitude, identical for all operands ≤ 99), `1xxxxxxx` = operator (`+` → `10000000`, `-` → `10000001`), so operator codes never collide with operand bitstrings; unsupported operators (`*`, `/`) are rejected. Answers are always 3 tokens: sign bit + one 8-bit byte per digit (both encodings).
+
+**Experiments (in order):**
+
+1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits; per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split, values annotated so 0-accuracy bars stay visible) and decoded failure examples as markdown tables.
+2. **b — Text2Image** — one combined figure with one row per sampled query: target answer image left, one generated column per depth.
+3. **c — Depth & latent space** — one figure with three per-model PCA panels of encoder top-layer hidden states (each panel fitted on that model's own points — 100 fixed test queries x 4 depths — so axes and explained variance are per model; colour families green/blue/red per modality, dark→light with increasing depth), plus depth comparisons for experiments a/b.
+
+Outputs per run directory: `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses, t2i diagnostic MSE), `failure_categories.csv`, `failure_examples.csv`, `exp_a_failure_examples_*.md`, `config.json` and the `exp_*` figures. `make_figures.py` additionally writes `results/exp_a_failure_heatmap_{depths,splits}.{png,pdf}` and `results/exp_d_depth_curves.{png,pdf}` (the `.pdf`s are gitignored).
+
+```bash
+python -m task_2.run_experiments --quick                      # tiny prototype (hi=9, 2 epochs, hidden 128)
+python -m task_2.run_experiments                              # full matrix (48 runs x 10 epochs; GPU recommended)
+python -m task_2.run_experiments --splits 0.9 --depths 1,2 --embedding onehot
+python -m task_2.run_experiments --experiments c --skip-training --run-dir task_2/runs/<run>
+python -m task_2.make_figures task_2/runs/<run>               # report figures from CSVs alone
+```
+
+### Task 2 hyperparameters
+
+| Parameter | Flag | Default | Meaning |
+| --- | --- | --- | --- |
+| `highest_integer` | `--highest-integer` | 99 | Largest operand; enumerates all `(a, op, b)` → 2·(hi+1)² queries. |
+| `operands` | – | `(+, -)` | Operator set (`*`, `/` data exists but is not trained on). |
+| `embedding` | `--embedding` | `both` | Which text→text input encodings to train (`onehot`/`binary`/`both`); img2t/t2i always use one-hot characters. |
+| `n_bits` | – | 8 | Bits per binary token. |
+| `hidden_size` | `--hidden-size` | 256 (128 quick) | Hidden width of every LSTM (encoder, decoder, t2i decoder). |
+| `lstm_depth` | – | 1 | Unused legacy field; the swept depth comes from `depths`. |
+| `feature_extr` | `--feature-extr` | `linear` | img2t per-frame feature extractor (`linear` MLP or `cnn`). |
+| `epochs` | `--epochs` | 10 (2 quick) | Epochs per model. |
+| `batch_size` | `--batch-size` | auto | `0` = 512 on CUDA, 128 on CPU. |
+| `lr` | – | 1e-3 | Adam learning rate for all models. |
+| `splits` | `--splits` | `0.5, 0.25, 0.9` | Train fractions (test gets the rest); experiment a compares them. |
+| `depths` | `--depths` | `1, 2, 4, 8` | Encoder LSTM depths swept. |
+| `depth_sweep_split` | – | 0.9 | Split whose checkpoints feed the depth comparisons (experiments b/c). |
+| `pca_inputs` | – | 100 (12 quick) | Number of fixed seeded test queries in the experiment c probe. |
+| `text2img_samples` | – | 5 | Rows in the experiment b figure. |
+| `failure_examples` | – | 3 (2 quick) | Failure examples per category in the experiment a tables. |
+| `seed` | `--seed` | 42 | Master seed: data, splits, glyph draws, weight init, probe/sample selection. |
+
+## Binary encoding versions — runs are not 1-to-1 comparable
+
+The binary operator encoding changed in commit `fa7d659` (2026-12-10). Before it, operator tokens used the low two bits (`+` → `00000000`, `-` → `00000001`), which collide with the operand bitstrings of 1–3. Since it, every token carries the MSB type flag described above; **operand tokens are unchanged** (operands ≤ 99 always had a zero MSB), so only `t2t_binary` is affected.
+
+Consequences:
+
+- `t2t_binary` checkpoints/metrics from before `fa7d659` might **not be interchangeable or comparable** with those from after: a model trained on one encoding misreads the operator tokens of the other, and mixing checkpoints across the boundary corrupts results. All other modalities are unaffected.
+- Every run's `config.json` records `runtime.git_rev`, so any run can be attributed to a code state: `task_2/runs/20261209_174007_005ad0` (the used results) was produced at `88b5421`, i.e. the old encoding; however, the t2t binary .pt models were deleted and retrained. The used experimental results use the correct version.
+- When retraining or re-evaluating an old-encoding run with current code, expect `t2t_binary` numbers to differ; check out the recorded revision to reproduce the legacy values exactly.
+
+## Reproducing the used results
+
+All commands from the repo root with the venv activated (`.venv/bin/python`). The stored run directories — including checkpoints — are committed, so everything below works on a fresh clone.
+
+**Task 2 — `task_2/runs/20261209_174007_005ad0`** (hi=99, epochs=50, hidden_size=256, embedding=both, feature_extr=linear, seed=42, batch auto, CUDA, torch 2.15.0+cu132, Python 3.11.16):
+
+```bash
+# 1. Retrain the whole matrix from scratch into a fresh run dir (same hyperparameters)
+.venv/bin/python -m task_2.run_experiments --highest-integer 99 --epochs 50 --hidden-size 256
+
+# 2. Re-evaluate the stored checkpoints and regenerate the experiment figures (no retraining)
+.venv/bin/python -m task_2.run_experiments --skip-training --run-dir task_2/runs/20261209_174007_005ad0
+
+# 3. Rebuild the report figures from the stored CSVs alone (exactly as stored)
+.venv/bin/python -m task_2.make_figures task_2/runs/20261209_174007_005ad0
+```
+
+Notes: option 2 re-evaluates deterministically (same seed/data/checkpoints → identical `metrics.csv` and experiment-a outputs), but `--pca-inputs`/`--text2img-samples` are not CLI flags, so experiment c uses the current default (100 queries vs the stored 25) and experiment b 5 rows (vs 6); the CSVs in `results/` are overwritten in place (recoverable via git). Option 1 reproduces one-hot/img2t/t2i results (modulo GPU nondeterminism, below) but its `t2t_binary` numbers reflect the *current* encoding — see the section above; use the recorded `git_rev` for the legacy values.
+
+**Task 1 — `task_1/runs/20261209_154648_e5d89c`** (source=hf full split, epochs=50, batch_size=64, `--compile`, seed=42, CUDA):
+
+```bash
+.venv/bin/python -m task_1.run_experiments --source hf --compile --epochs 50    # retrain (downloads ~7.6GB, then cached)
+.venv/bin/python -m task_1.run_experiments --skip-training --run-dir task_1/runs/20261209_154648_e5d89c
+```
 
 ## Reproducibility
 
-- All randomness (data shuffle/split, weight init, latent sampling, GAN fixed noise) is controlled by a single `--seed` (default 42) applied via `utils.set_seed`.
-- The train/validation split is deterministic given the seed; experiment 2/3 latent draws are seeded the same way, so re-running with the same seed and checkpoints reproduces the same figures.
-- Trained weights and per-epoch loss histories are stored in each run's `checkpoints/*.pt`; `--skip-training --run-dir <run>` reloads them so plots can be regenerated without retraining. The hyperparameters that produced every run are recorded in its `config.json`.
-- Caveat: `cudnn.benchmark` (enabled automatically on CUDA) lets cuDNN pick fastest kernels per shape, which can introduce tiny run-to-run numeric differences on GPU. Strict bit-wise reproducibility would require disabling it.
-- Run tests with `.venv/bin/python -m pytest -q`.
-
-## Task 2 codebase
-
-Refactoring of `task_2/A2_RNNs.ipynb` into a package that trains seq2seq RNNs on arithmetic: text-to-text (one-hot and binary encodings), image-to-text (MNIST-digit-rendered queries) and text-to-image (rendered answers). Highest integer, operands and seed are configurable; with the defaults every `(i, op, j)` pair occurs exactly once, so the random splits below test compositional generalization.
-
-| Module | Purpose |
-| --- | --- |
-| `task_2/config.py` | `Config` dataclass (+ `apply_quick()` prototyping mode): `highest_integer`, `operands`, `embedding` (onehot/binary/both), `hidden_size`, `depths`, `splits`, epochs/batch/lr, figure sizes |
-| `task_2/data.py` | MNIST via Hugging Face `ylecun/mnist` (cached `.npz`), glyph rendering of queries/answers (cv2 + scipy rotate), one-hot and binary encoders (binary tokens carry an MSB type flag: 0 = integer, 1 = operator code, so operator codes never collide with operand bitstrings), category annotations (carries, borrows, cross-zero, result buckets), seeded splits and loaders |
-| `task_2/models.py` | `Text2TextRNN`, `Image2TextRNN` (linear/cnn feature extractor), `Text2ImageRNN`; LSTM encoder + decoding LSTM with per-step heads. Binary answers use mixed heads `(2, 256)` (sign class + magnitude byte); a `encode()` hook returns per-layer encoder states for experiment c |
-| `task_2/training.py` | Shared train/eval loops for all text-headed models plus the BCE pixel loss for text2img; per-epoch eval and checkpointing |
-| `task_2/plotting.py` | Loss/accuracy curves, failure-category bars, failure examples, text2img samples, PCA latent scatters |
-| `task_2/experiments.py` | Runs the full matrix (3 splits x 4 depths x 4 modalities = 48 runs) and writes `metrics.csv`/`failure_*.csv` plus the experiment figures below |
-| `task_2/run_experiments.py` | CLI entry point |
-| `task_2/tests/test_task2_smoke.py` | Fast smoke tests (shapes, encodings, 1-epoch trainings, end-to-end run on synthetic MNIST) |
-
-### Experiments (run in this order)
-
-1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits, then reports per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split, values annotated so 0-accuracy bars stay visible) and decoded failure examples as markdown tables.
-2. **b — Text2Image** — one combined figure with 3 examples: the target answer image in the left column and one generated column per depth.
-3. **c — Depth & latent space** — one figure with three per-model PCA panels of encoder top-layer hidden states (each panel fitted on that model's own points — 100 fixed test queries x 4 depths — so axes and explained variance are per model; colour families green/blue/red per modality, dark→light with increasing depth), plus depth comparisons for experiments a/b.
-
-Outputs (per run directory): `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses), `failure_categories.csv`, `failure_examples.csv`, `exp_a_failure_examples_*.md`, `config.json`, and the `exp_*` figures. The markdown tables are meant for direct inclusion in a report; the CSVs remain the machine-readable source.
-
-## Task 2 usage
-
-```bash
-# quick prototype run (hi=1, 2 epochs, hidden 128)
-python -m task_2.run_experiments --quick
-
-# full matrix (48 runs x 10 epochs) - intended for a GPU machine
-python -m task_2.run_experiments
-
-# subsets
-python -m task_2.run_experiments --splits 0.9 --depths 1,2 --embedding onehot
-python -m task_2.run_experiments --experiments c --skip-training --run-dir task_2/runs/<run>
-```
-
-Useful flags: `--experiments a,b,c`, `--splits`, `--depths`, `--embedding`, `--feature-extr`, `--highest-integer`, `--epochs`, `--batch-size`, `--hidden-size`, `--seed`, `--skip-training`, `--run-dir`. Every invocation creates `task_2/runs/<timestamp>_<config-hash>/` with `config.json`, `checkpoints/` and `results/`; re-runs reuse existing checkpoints, so interrupted matrices resume where they stopped. The MNIST cache and dataset `.npz` live in `task_2/data/`.
-
-Additional report figures can be built post hoc from a run's CSVs alone (no checkpoints needed, works on copied remote results):
-
-```bash
-python -m task_2.make_figures task_2/runs/<run>
-```
-
-This writes `results/exp_a_failure_heatmap_{depths,splits}.{png,pdf}` (Okabe–Ito heatmaps of per-category seq accuracy with an example row) and `results/exp_d_depth_curves.{png,pdf}` (test seq accuracy vs depth per model + t2i test MSE, one curve per split).
-
-
-NOTE: task 2 experiment results are in /20261209_174007_005ad0
-NOTE: task 1 experiment results are in /20261209_154648_e5d89c
+- All randomness (data generation, splits, glyph draws, weight init, probe/sample selection) is controlled by a single `--seed` (default 42) applied once at startup via `utils.set_seed`. Evaluation, figure generation and PCA are deterministic.
+- Caveats: on CUDA, `cudnn.benchmark` + TF32 (enabled automatically) introduce small run-to-run numeric differences, and resumed/partial runs continue from a different RNG stream position (exact reproducibility would require the same device). 
