@@ -8,6 +8,8 @@ Introduction to Deep Learning, Assignment 2. Two independent tasks, both refacto
 ## Installation
 
 ```bash
+git clone https://github.com/HippolyteLC/IDL_A2.git
+
 python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
