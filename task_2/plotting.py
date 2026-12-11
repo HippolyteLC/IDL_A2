@@ -127,33 +127,33 @@ def plot_text2img_depth_comparison(rows, out_path, title=""):
     _save(fig, out_path)
 
 
-def plot_latent_scatter_combined(series, out_path, title=""):
+def plot_latent_scatter_per_model(series, out_path, title=""):
     """series: list of (modality, {depth_label: (n, hidden) latents}).
 
-    One PCA over all points so every modality/depth shares the same axes. Color families
+    One panel per modality with its own PCA, fitted on that model's points (all depths
+    pooled), so each panel has its own axes and explained variance. Color families
     per modality (green/blue/red), dark -> light with increasing depth.
     """
     families = {"t2t_onehot": "Greens", "t2t_binary": "Blues", "img2t": "Reds"}
-    matrix = np.concatenate([pts for _, depths in series for pts in depths.values()], axis=0)
-    pca = PCA(n_components=2)
-    proj = pca.fit_transform(matrix)
-    fig, ax = plt.subplots(figsize=(8.5, 7))
-    offset = 0
-    for modality, depths in series:
+    fig, axes = plt.subplots(1, len(series), figsize=(4.2 * len(series), 4.6), squeeze=False)
+    for ax, (modality, depths) in zip(axes[0], series):
         cmap = plt.get_cmap(families.get(modality, "viridis"))
         ordered = sorted(depths.items(), key=lambda kv: float(kv[0].split()[-1]) if str(kv[0]).split()[-1].replace(".", "").isdigit() else np.inf)
-        n_depths = len(ordered)
+        matrix = np.concatenate([pts for _, pts in ordered], axis=0)
+        pca = PCA(n_components=2)
+        proj = pca.fit_transform(matrix)
+        var = pca.explained_variance_ratio_
+        offset = 0
         for i, (depth_label, pts) in enumerate(ordered):
-            color = cmap(0.8 - 0.5 * (i / max(1, n_depths - 1)))
+            color = cmap(0.8 - 0.5 * (i / max(1, len(ordered) - 1)))
             sl = slice(offset, offset + len(pts))
-            ax.scatter(proj[sl, 0], proj[sl, 1], s=20, alpha=0.75, color=color,
-                       label=f"{modality} {depth_label}")
+            ax.scatter(proj[sl, 0], proj[sl, 1], s=20, alpha=0.75, color=color, label=depth_label)
             offset += len(pts)
-    var = pca.explained_variance_ratio_
-    ax.set_xlabel(f"PC1 ({var[0] * 100:.1f}%)")
-    ax.set_ylabel(f"PC2 ({var[1] * 100:.1f}%)")
-    ax.legend(fontsize=7, ncol=2, markerscale=1.5)
+        ax.set_xlabel(f"PC1 ({var[0] * 100:.1f}%)")
+        ax.set_ylabel(f"PC2 ({var[1] * 100:.1f}%)")
+        ax.set_title(modality, fontsize=10)
+        ax.legend(fontsize=7, markerscale=1.5)
     if title:
-        ax.set_title(title)
+        fig.suptitle(title, fontsize=11)
     fig.tight_layout()
     _save(fig, out_path)

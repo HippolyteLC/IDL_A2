@@ -9,3 +9,4 @@ task_2/data/
 data/
 CelebAMask-HQ.zip
 *.pt
+report/

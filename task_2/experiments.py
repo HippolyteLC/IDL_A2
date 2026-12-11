@@ -8,7 +8,7 @@ from . import data
 from .models import Image2TextRNN, Text2ImageRNN, Text2TextRNN
 from .plotting import (
     plot_failure_bars_grid,
-    plot_latent_scatter_combined,
+    plot_latent_scatter_per_model,
     plot_text2img_depth_comparison,
 )
 from .training import (
@@ -348,8 +348,8 @@ def experiment_c(cfg, device, split_cache):
         series.append((modality, points))
         n_queries = len(queries)
     if series:
-        plot_latent_scatter_combined(
+        plot_latent_scatter_per_model(
             series, cfg.results_dir / "exp_c_pca.png",
-            title=f"Encoder latent space (PCA of top-layer h_n): "
-                  f"{n_queries} queries x {len(cfg.depths)} depths x {len(series)} models",
+            title=f"Encoder latent space (PCA of top-layer h_n, fitted per model): "
+                  f"{n_queries} queries x {len(cfg.depths)} depths",
         )

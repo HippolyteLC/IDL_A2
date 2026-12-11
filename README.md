@@ -78,7 +78,7 @@ Refactoring of `task_2/A2_RNNs.ipynb` into a package that trains seq2seq RNNs on
 
 1. **a — Splits & failure modes** — trains every modality on the 50/50, 25/75 and 90/10 splits, then reports per-category sequence accuracy (failure bars by split at depth 1 and by depth at the 90/10 split, values annotated so 0-accuracy bars stay visible) and decoded failure examples as markdown tables.
 2. **b — Text2Image** — one combined figure with 3 examples: the target answer image in the left column and one generated column per depth.
-3. **c — Depth & latent space** — one combined PCA scatter of encoder latents (25 fixed test queries x 4 depths x 3 input modalities = 300 points on shared axes; color families green/blue/red per modality, dark→light with increasing depth), plus depth comparisons for experiments a/b.
+3. **c — Depth & latent space** — one figure with three per-model PCA panels of encoder top-layer hidden states (each panel fitted on that model's own points — 100 fixed test queries x 4 depths — so axes and explained variance are per model; colour families green/blue/red per modality, dark→light with increasing depth), plus depth comparisons for experiments a/b.
 
 Outputs (per run directory): `metrics.csv` (one row per trained model: split, depth, modality, char/seq accuracy, losses), `failure_categories.csv`, `failure_examples.csv`, `exp_a_failure_examples_*.md`, `config.json`, and the `exp_*` figures. The markdown tables are meant for direct inclusion in a report; the CSVs remain the machine-readable source.
 
